@@ -8,6 +8,8 @@ struct PageCard: View {
     var joined = false
     /// Paper to the window's edges: no corners of its own and no shadow. The window clips it.
     var flush = false
+    /// The page runs under the Duo's system column, so its right side is square to the display's edge.
+    var squareTrailing = false
 
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
@@ -30,7 +32,8 @@ struct PageCard: View {
         let radius: CGFloat = flush ? 0 : Metrics.cardRadius
         let shape = UnevenRoundedRectangle(
             topLeadingRadius: joined ? 0 : radius, bottomLeadingRadius: joined ? 0 : radius,
-            bottomTrailingRadius: radius, topTrailingRadius: radius, style: .continuous
+            bottomTrailingRadius: squareTrailing ? 0 : radius, topTrailingRadius: squareTrailing ? 0 : radius,
+            style: .continuous
         )
         return VStack(spacing: 0) {
             if isPair {

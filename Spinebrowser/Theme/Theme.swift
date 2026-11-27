@@ -171,7 +171,10 @@ enum Typeface {
 /// The Spine's spacing. Touch needs taller rows and wider margins than the Mac's pointer.
 enum SpineMetrics {
     static let leading: CGFloat = Platform.isMac ? 16 : 18
-    static let trailing: CGFloat = Platform.isMac ? 14 : 16
+    /// On the Duo the page is framed evenly: 19pt from the selected tab to the card, as from the card to the column's glass.
+    static let trailing: CGFloat = Platform.isMac ? 14 : (Platform.drawsOwnToolbar ? 16 : 11)
+    /// Between the Sidebar's groups. The Duo runs a little tighter.
+    static let sectionGap: CGFloat = Platform.isMac || Platform.drawsOwnToolbar ? 18 : 16
     static let bottom: CGFloat = Platform.isMac ? 16 : 22
     /// From the Spine's top inset down to the Space header, or to the strip's Space mark.
     static let sidebarTop: CGFloat = 30

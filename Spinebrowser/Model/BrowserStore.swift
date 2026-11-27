@@ -55,6 +55,12 @@ final class BrowserStore {
         didSet { isAddressHidden ? addressFade?.cancel() : scheduleAddressFade() }
     }
 
+    /// With "Hide controls while reading" on, the controls have been swiped off the right edge. Like a
+    /// hidden Spine, they stay put until they're pulled back in.
+    private(set) var isColumnTucked = false
+    /// The open display is showing one page under the column, with the app's own glass controls.
+    private(set) var columnRunsUnder = false
+
     @ObservationIgnored private var lastTabBySpace: [UUID: UUID] = [:]
     @ObservationIgnored private var lastStrip: SpineState = .spines
     @ObservationIgnored private var spineBeforePair: SpineState?
@@ -460,6 +466,18 @@ final class BrowserStore {
     func setAddressHidden(_ hidden: Bool, for tabID: UUID) {
         guard !isPair, focusedPane.tabID == tabID, isAddressHidden != hidden else { return }
         isAddressHidden = hidden
+    }
+
+    /// Swiped off or pulled back in. It only means something while the page runs under the column.
+    func setColumnTucked(_ tucked: Bool) {
+        guard isColumnTucked != tucked else { return }
+        isColumnTucked = tucked
+    }
+
+    /// The layout reports when the page runs under the column, so the root view can hide the system's.
+    func setColumnRunsUnder(_ under: Bool) {
+        guard columnRunsUnder != under else { return }
+        columnRunsUnder = under
     }
 
     func showAddress() {

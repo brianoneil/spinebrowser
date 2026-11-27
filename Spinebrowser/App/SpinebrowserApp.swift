@@ -100,7 +100,12 @@ struct RootView: View {
                     // iPad: no system column, so the layout draws its own bar.
                     layout(palette).toolbar(.hidden, for: .navigationBar)
                 } else {
+                    // With "Hide controls while reading" on, the page runs under the column and the layout draws
+                    // its own glass controls there, so they can follow a swipe. The system's step aside, and
+                    // the status goes with the controls when they're swiped off.
                     layout(palette).toolbar { systemColumn(palette) }
+                        .toolbarVisibility(store.columnRunsUnder ? .hidden : .automatic, for: .navigationBar, .bottomBar)
+                        .statusBarHidden(store.columnRunsUnder && store.isColumnTucked)
                 }
                 #else
                 layout(palette)

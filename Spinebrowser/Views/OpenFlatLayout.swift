@@ -43,9 +43,19 @@ struct OpenFlatLayout: View {
             let reading = isOpenDisplay && !store.isPair
                 ? store.focusedTab.flatMap { store.readerSession(for: $0.id)?.isReady == true ? $0 : nil }
                 : nil
+            // "Hide controls while reading": on the open Duo one page runs under the system column, and
+            // the column's glass floats over it. Hidden bars still leave their inset, so it's ignored here.
+            let runsUnder = !ownBar && isOpenDisplay && !showsPair && store.settings.hidesControlsWhileReading
 
             ZStack(alignment: .topLeading) {
-                p.desk
+                // On the Duo the space's cloth runs behind everything, so the column on the right is
+                // part of the binding, not a strip of desk.
+                if ownBar {
+                    p.desk
+                } else {
+                    let binding = store.activeSpace.binding
+                    LinearGradient(colors: [binding.tint(p), binding.deep(p)], startPoint: .top, endPoint: .bottom)
+                }
 
                 if let reading, let crease, crease.height > crease.width {
                     ReaderBook(tab: reading, crease: crease, size: geo.size, trailing: insets.trailing)
@@ -64,16 +74,19 @@ struct OpenFlatLayout: View {
                         isOpenDisplay: isOpenDisplay,
                         isBent: Self.isBent(in: geo),
                         creaseX: hasFold ? Self.creaseX(in: geo) : nil,
-                        flush: flush
+                        flush: flush,
+                        runsUnder: runsUnder
                     )
                     .padding(.top, ownBar ? top + PadToolbar.band : 0)
                     .padding(.bottom, ownBar && !Platform.isMac ? 14 : 0)
                     // The bar's buttons sit on the paper.
                     .background(flush ? p.page : .clear)
                 }
-                .padding(.trailing, insets.trailing)
+                .padding(.trailing, runsUnder ? 0 : insets.trailing)
                 // Upright, the system bar runs across the top and owns taps there. Flat it's 0.
-                .padding(.top, ownBar ? 0 : insets.top)
+                // Running under the column, the status steps aside with the controls, and its inset
+                // with it. Ignoring it keeps the page still as they come and go.
+                .padding(.top, ownBar || runsUnder ? 0 : insets.top)
 
                 if ownBar {
                     PadToolbar(
@@ -86,15 +99,22 @@ struct OpenFlatLayout: View {
 
                 edgeHandle(state: state, resting: resting, spineWidth: spineWidth, canResize: isOpenDisplay && !store.isPair)
 
+                if runsUnder {
+                    SwipeColumn()
+                        .transition(.opacity)
+                }
+
                 if !showsSidebar {
                     sidebarOverlay
                         .environment(\.spineTopInset, spineTop)
-                        .padding(.top, ownBar ? 0 : insets.top)
+                        .padding(.top, ownBar || runsUnder ? 0 : insets.top)
                 }
                 }
             }
             .environment(\.hasFold, hasFold)
             .onChange(of: isOpenDisplay, initial: true) { _, open in store.hasRoomForPair = open }
+            // The cover, the Pair, or the setting turned off: the system's column comes back.
+            .onChange(of: runsUnder, initial: true) { _, under in store.setColumnRunsUnder(under) }
             .onChange(of: geo.size.width >= Metrics.sidebarMinimumWidth, initial: true) { _, roomy in
                 // On iPad a window under 1000pt starts in Spines; widen it and the Sidebar comes back.
                 if ownBar { store.fitSpine(roomForSidebar: roomy) }
@@ -103,6 +123,7 @@ struct OpenFlatLayout: View {
             .animation(spring, value: store.isPair)
             .animation(spring, value: store.isSidebarOverlayOpen)
             .animation(spring, value: store.isCommandBarOpen)
+            .animation(spring, value: store.isColumnTucked)
         }
     }
 
@@ -241,12 +262,16 @@ private struct PageArea: View {
     let creaseX: CGFloat?
     /// The page runs to the window's edges, with no card around it.
     var flush = false
+    /// One page runs under the Duo's system column: square on the right, to the display's edges.
+    var runsUnder = false
 
     @Environment(BrowserStore.self) private var store
     /// The divider's position while a finger moves it. The store only hears where it comes to rest.
     @State private var liveDivider: CGFloat?
 
     private static let trailing: CGFloat = 8
+    /// On the Duo the page sits 8pt into the cloth on every side; under the iPad's bar it keeps 10.
+    private static let gutter: CGFloat = Platform.drawsOwnToolbar ? 10 : 8
     /// Neither window of the Pair gets narrower than this.
     private static let minimumWindow: CGFloat = 240
 
@@ -262,8 +287,8 @@ private struct PageArea: View {
                 }
             }
             // The Mac's bar already gives the Pair its gap above.
-            .padding(.top, flush || Platform.isMac ? 0 : 10)
-            .padding(.bottom, flush ? 0 : (Platform.isMac ? 8 : 10))
+            .padding(.top, flush || runsUnder || Platform.isMac ? 0 : Self.gutter)
+            .padding(.bottom, flush || runsUnder ? 0 : (Platform.isMac ? 8 : Self.gutter))
         }
     }
 
@@ -271,7 +296,7 @@ private struct PageArea: View {
 
     private func pair(width: CGFloat, foldX crease: CGFloat?) -> some View {
         let gutter = Metrics.pairGutter
-        let lead: CGFloat = spineWidth > 0 ? 8 : 10
+        let lead: CGFloat = spineWidth > 0 ? 8 : Self.gutter
         let end = width - Self.trailing
         // The detent: the fold on the Duo, the even split everywhere else.
         let foldX = crease ?? (lead + end) / 2
@@ -301,10 +326,10 @@ private struct PageArea: View {
     // MARK: One page
 
     private func single(width: CGFloat, foldX crease: CGFloat?) -> some View {
-        let lead: CGFloat = joined || flush ? 0 : 10
-        let trailing: CGFloat = flush ? 0 : Self.trailing
+        let lead: CGFloat = joined || flush ? 0 : Self.gutter
+        let trailing: CGFloat = flush || runsUnder ? 0 : Self.trailing
         let foldX = crease ?? (lead + width - trailing) / 2
-        return PageCard(paneIndex: store.focusedPaneIndex, joined: joined, flush: flush)
+        return PageCard(paneIndex: store.focusedPaneIndex, joined: joined, flush: flush, squareTrailing: runsUnder)
             .overlay(alignment: .leading) {
                 // A tab carried over the page can start a Pair on either side of the fold.
                 if isOpenDisplay, case let .tab(tabID) = store.drag, store.focusedPane.tabID != tabID {
@@ -330,5 +355,188 @@ private struct PageArea: View {
             }
             .padding(.leading, lead)
             .padding(.trailing, trailing)
+    }
+}
+
+/// "Hide controls while reading": the column's controls, drawn by the app so they can follow a finger.
+/// Swipe them off to the right and they stay off, like a hidden Spine; pull in from the right edge, or
+/// tap the grabber left there, and they come back. They sit where the system puts its own.
+private struct SwipeColumn: View {
+    @Environment(BrowserStore.self) private var store
+    @Environment(\.palette) private var p
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// How much of the column shows while a finger moves it. Nil at rest.
+    @State private var pull: CGFloat?
+
+    static let width: CGFloat = 84
+    static let button: CGFloat = 48
+    /// The system centres its controls 48.5pt in from the edge; these sit on the same line.
+    static let lead: CGFloat = 11
+    /// Below the clock and status ring, which keep the column's top 124pt.
+    static let top: CGFloat = 125
+    static let bottom: CGFloat = 24
+    static let gap: CGFloat = 12
+
+    var body: some View {
+        let shown = pull ?? (store.isColumnTucked ? 0 : Self.width)
+        let progress = shown / Self.width
+        ZStack(alignment: .trailing) {
+            controls
+                // Reduce Motion: no slide, the controls fade in place.
+                .offset(x: reduceMotion ? 0 : Self.width - shown)
+                .opacity(reduceMotion ? progress : 1)
+                .allowsHitTesting(progress > 0.5)
+                .accessibilityHidden(store.isColumnTucked)
+            if store.isColumnTucked || pull != nil {
+                edge
+                    .opacity(1 - progress)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        .ignoresSafeArea()
+    }
+
+    // MARK: The controls
+
+    private var controls: some View {
+        let spring = Motion.spring(reduce: reduceMotion)
+        let runtime = store.focusedRuntime
+        let focusedID = store.focusedPane.tabID
+        return VStack(spacing: Self.gap) {
+            VStack(spacing: 4) {
+                icon("Back", "chevron.left", isEnabled: store.canGoBack) {
+                    withAnimation(spring) { store.goBack() }
+                }
+                icon("Forward", "chevron.right", isEnabled: runtime.canGoForward) {
+                    if let focusedID { store.engine.goForward(focusedID) }
+                }
+            }
+            .frame(width: Self.button, height: 100)
+            .glassEffect(.regular.interactive(), in: Capsule())
+
+            if let url = store.focusedTab.flatMap({ store.currentURL(for: $0) }) {
+                ShareLink(item: url) { glyph("square.and.arrow.up", color: p.text) }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: Circle())
+                    .accessibilityLabel("Share")
+            } else {
+                glyph("square.and.arrow.up", color: p.textTertiary)
+                    .glassEffect(.regular, in: Circle())
+                    .accessibilityLabel("Share")
+                    .accessibilityAddTraits(.isButton)
+            }
+            circle(store.isPair ? "Close the Pair" : "Open a Pair", "rectangle.split.2x1") {
+                withAnimation(spring) { store.togglePair() }
+            }
+
+            Spacer(minLength: Self.gap)
+
+            circle("Spine", "sidebar.left") {
+                withAnimation(spring) { store.cycleSpine() }
+            }
+            // The one verdigris button.
+            Button {
+                withAnimation(spring) { _ = store.newTab() }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(p.onAccent)
+                    .frame(width: Self.button, height: Self.button)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.tint(p.accent).interactive(), in: Circle())
+            .accessibilityLabel("New tab")
+        }
+        .padding(.top, Self.top)
+        .padding(.bottom, Self.bottom)
+        .frame(width: Self.button)
+        .padding(.leading, Self.lead)
+        .frame(width: Self.width, alignment: .leading)
+        .frame(maxHeight: .infinity)
+        // The whole column takes the swipe, between the buttons as well as on them.
+        .contentShape(Rectangle())
+        .gesture(pushOff)
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: "Hide controls") { settle(open: false) }
+    }
+
+    private func glyph(_ symbol: String, color: Color) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 18, weight: .medium))
+            .foregroundStyle(color)
+            .frame(width: Self.button, height: Self.button)
+    }
+
+    private func icon(_ label: String, _ symbol: String, isEnabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) { glyph(symbol, color: isEnabled ? p.text : p.textTertiary) }
+            .buttonStyle(.plain)
+            .disabled(!isEnabled)
+            .accessibilityLabel(label)
+    }
+
+    private func circle(_ label: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { glyph(symbol, color: p.text) }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: Circle())
+            .accessibilityLabel(label)
+    }
+
+    // MARK: The edge
+
+    /// Tucked away, the right edge pulls the controls back in. A grabber marks it, in the right thumb's reach.
+    private var edge: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topTrailing) {
+                Color.clear
+                    .frame(width: 18)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                Capsule()
+                    .fill(p.textTertiary.opacity(0.75))
+                    .overlay(Capsule().strokeBorder(p.page.opacity(0.6), lineWidth: 1))
+                    .frame(width: 6, height: 44)
+                    .frame(width: 28, height: 88)
+                    .contentShape(Rectangle())
+                    .onTapGesture { settle(open: true) }
+                    .offset(y: geo.size.height * 0.62 - 44)
+                    .accessibilityElement()
+                    .accessibilityLabel("Show controls")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { settle(open: true) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        }
+        .frame(width: 28)
+        .gesture(pullIn)
+    }
+
+    // MARK: Gestures
+
+    private var pullIn: some Gesture {
+        DragGesture(minimumDistance: 6, coordinateSpace: .global)
+            .onChanged { value in
+                pull = min(Self.width, max(0, -value.translation.width))
+            }
+            .onEnded { value in
+                settle(open: -value.predictedEndTranslation.width > Self.width / 2)
+            }
+    }
+
+    private var pushOff: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .onChanged { value in
+                pull = min(Self.width, max(0, Self.width - value.translation.width))
+            }
+            .onEnded { value in
+                settle(open: value.predictedEndTranslation.width < Self.width / 2)
+            }
+    }
+
+    private func settle(open: Bool) {
+        withAnimation(Motion.spring(reduce: reduceMotion)) {
+            store.setColumnTucked(!open)
+            pull = nil
+        }
     }
 }

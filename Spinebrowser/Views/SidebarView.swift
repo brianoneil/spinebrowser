@@ -11,11 +11,11 @@ struct SidebarView: View {
     var body: some View {
         let space = store.activeSpace
         let binding = space.binding
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: SpineMetrics.sectionGap) {
             header(space)
             essentials(binding)
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: SpineMetrics.sectionGap) {
                     pinned(space)
                     today(space)
                 }

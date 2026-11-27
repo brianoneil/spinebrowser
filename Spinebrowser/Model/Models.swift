@@ -121,6 +121,8 @@ struct BrowserSettings: Codable, Equatable {
     var blocksTrackers = true
     /// At night the desk goes OLED black. Pages and the Spine keep their tone.
     var trueBlackAtNight = false
+    /// Duo, open: pages run under the system column, and its controls slide away while you read.
+    var hidesControlsWhileReading = false
     var reader = ReaderPreferences()
 
     init() {}
@@ -133,6 +135,8 @@ struct BrowserSettings: Codable, Equatable {
         unloadsIdleTabs = (try? c.decodeIfPresent(Bool.self, forKey: .unloadsIdleTabs)) ?? defaults.unloadsIdleTabs
         blocksTrackers = (try? c.decodeIfPresent(Bool.self, forKey: .blocksTrackers)) ?? defaults.blocksTrackers
         trueBlackAtNight = (try? c.decodeIfPresent(Bool.self, forKey: .trueBlackAtNight)) ?? defaults.trueBlackAtNight
+        hidesControlsWhileReading = (try? c.decodeIfPresent(Bool.self, forKey: .hidesControlsWhileReading))
+            ?? defaults.hidesControlsWhileReading
         reader = (try? c.decodeIfPresent(ReaderPreferences.self, forKey: .reader)) ?? defaults.reader
     }
 }
