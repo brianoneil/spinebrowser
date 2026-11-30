@@ -2,6 +2,8 @@
 
 Passkeys don't work in Spine yet, and no code change will fix that. **Apple has to grant two managed entitlements first.** Until then WebKit tells every page there's no authenticator, and `navigator.credentials.create` and `get` fail with `NotAllowedError`.
 
+To get passkeys working, follow the step-by-step [entitlements checklist](entitlements-checklist.md).
+
 ## What Apple gates
 
 WKWebView only hands WebAuthn to apps Apple has approved as browsers. WebKit asks AuthenticationServices whether this app may reach passkeys, and AuthenticationServices checks the entitlement.
