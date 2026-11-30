@@ -16,5 +16,9 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Spine shows pages that ask for your camera.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Spine shows pages that ask for your microphone.</string>
 </dict>
 </plist>

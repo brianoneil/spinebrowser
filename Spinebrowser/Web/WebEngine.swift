@@ -36,6 +36,9 @@ final class WebEngine: NSObject {
         configuration.websiteDataStore = .default()
         // Every page shares the extension controller, so content scripts reach all of them.
         configuration.webExtensionController = library.extensions.controller
+        // WebKit's bare user agent has no Safari token, so sites that sniff for a browser
+        // version (vibe.us, among others) call it outdated and refuse to load.
+        configuration.applicationNameForUserAgent = Self.safariUserAgentSuffix
         #if os(iOS)
         configuration.allowsInlineMediaPlayback = true
         #endif
@@ -61,6 +64,18 @@ final class WebEngine: NSObject {
         configuration.userContentController.add(ContextMenuProxy(engine: self), name: Self.contextMessage)
         #endif
     }
+
+    /// What Safari appends after WebKit's part of the user agent. Safari's version tracks the OS
+    /// version from 26 on, which the deployment target already guarantees.
+    static let safariUserAgentSuffix: String = {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let version = "Version/\(os.majorVersion).\(os.minorVersion)"
+        #if os(iOS)
+        return "\(version) Mobile/15E148 Safari/604.1"
+        #else
+        return "\(version) Safari/605.1.15"
+        #endif
+    }()
 
     private static let storeMessage = "spineExtensionStore"
     /// The store disables "Add to Chrome" anywhere that isn't Chrome. On an extension's page this
