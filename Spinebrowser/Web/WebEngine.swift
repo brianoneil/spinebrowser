@@ -222,7 +222,18 @@ final class WebEngine: NSObject {
         guard let tab = library?.tab(id: tabID) else { return nil }
 
         // An extension's own page runs in that extension's process, with its configuration.
-        let view = WKWebView(frame: .zero, configuration: library?.extensions.configuration(for: tab.url) ?? configuration)
+        let view = makeTabView(configuration: library?.extensions.configuration(for: tab.url) ?? configuration, tabID: tabID)
+
+        if let state = parked.removeValue(forKey: tabID) {
+            view.interactionState = state
+        } else if let url = tab.url {
+            homeNavigations[tabID] = view.load(URLRequest(url: url))
+        }
+        return view
+    }
+
+    private func makeTabView(configuration: WKWebViewConfiguration, tabID: UUID) -> WKWebView {
+        let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
         view.uiDelegate = self
         view.allowsBackForwardNavigationGestures = true
@@ -240,12 +251,6 @@ final class WebEngine: NSObject {
         #if os(iOS)
         enableDragging(in: view)
         #endif
-
-        if let state = parked.removeValue(forKey: tabID) {
-            view.interactionState = state
-        } else if let url = tab.url {
-            homeNavigations[tabID] = view.load(URLRequest(url: url))
-        }
         return view
     }
 
@@ -563,6 +568,15 @@ extension WebEngine {
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         guard let url = navigationAction.request.url else { return nil }
+        // A script's window.open, not a clicked link. Sign-in windows (OAuth, passkey relying
+        // parties) post their result back through window.opener, so they always get a tab of
+        // their own holding the view WebKit asked for, never a Glance or a fresh load.
+        let isScripted = navigationAction.navigationType != .linkActivated
+        if isScripted, Self.isPage(url) {
+            guard let newID = library?.pageOpened(url, from: tabID(for: webView)) else { return nil }
+            parked[newID] = nil
+            return makeTabView(configuration: configuration, tabID: newID)
+        }
         if let tabID = glancesOffSite(url, from: webView) {
             library?.peek(url, from: tabID, origin: WebContainerView.recentPress)
         } else if isGlance(webView), Self.isPage(url) {
@@ -574,6 +588,12 @@ extension WebEngine {
             Platform.openExternally(url)
         }
         return nil
+    }
+
+    /// window.close() from a page a script opened closes its tab.
+    func webViewDidClose(_ webView: WKWebView) {
+        guard let tabID = tabID(for: webView) else { return }
+        Task { @MainActor in self.library?.pageClosed(tabID) }
     }
 }
 

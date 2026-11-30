@@ -642,9 +642,19 @@ final class Library {
     }
 
     /// A page asked for a new window: it opens as a tab beside it, in the window showing that page.
-    func pageOpened(_ url: URL, from tabID: UUID?) {
+    @discardableResult
+    func pageOpened(_ url: URL, from tabID: UUID?) -> UUID? {
         let window = tabID.flatMap(window(showing:)) ?? activeWindow
-        window?.newTab(url: url)
+        return window?.newTab(url: url).id
+    }
+
+    /// A page the script opened closed itself, as a sign-in window does once it's done.
+    func pageClosed(_ tabID: UUID) {
+        if let window = window(showing: tabID) {
+            window.close(tabID)
+        } else {
+            close(tabID)
+        }
     }
 
     /// A link to peek at opens in a Glance in the window showing the page it came from.
