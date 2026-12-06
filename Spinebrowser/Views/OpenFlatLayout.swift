@@ -112,7 +112,12 @@ struct OpenFlatLayout: View {
                 }
             }
             .environment(\.hasFold, hasFold)
-            .onChange(of: isOpenDisplay, initial: true) { _, open in store.hasRoomForPair = open }
+            .onChange(of: isOpenDisplay, initial: true) { _, open in
+                store.hasRoomForPair = open
+                store.hasRoomForSpine = open
+                // The Spine takes its place in the row again, so the overlay steps aside.
+                if open { store.isSidebarOverlayOpen = false }
+            }
             // The cover, the Pair, or the setting turned off: the system's column comes back.
             .onChange(of: runsUnder, initial: true) { _, under in store.setColumnRunsUnder(under) }
             .onChange(of: geo.size.width >= Metrics.sidebarMinimumWidth, initial: true) { _, roomy in

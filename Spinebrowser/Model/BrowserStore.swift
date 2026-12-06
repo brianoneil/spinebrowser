@@ -42,6 +42,9 @@ final class BrowserStore {
     private(set) var glance: Glance?
     /// The window can show two pages side by side. The cover and narrow iPad windows can't.
     @ObservationIgnored var hasRoomForPair = true
+    /// The window is wide enough for the Spine beside the page. Below that the Spine button pulls
+    /// the Sidebar over the page instead.
+    @ObservationIgnored var hasRoomForSpine = true
     var isSidebarOverlayOpen = false
     var isArchiveOpen = false
     /// The space being named and bound, if its sheet is up.
@@ -505,6 +508,12 @@ final class BrowserStore {
     // MARK: The Spine
 
     func setSpine(_ state: SpineState) {
+        // The cover has no room for the Spine beside the page. Any width but Hidden means the
+        // Sidebar slides in over it.
+        guard hasRoomForSpine else {
+            isSidebarOverlayOpen = state != .hidden
+            return
+        }
         if isPair, state == .sidebar || state == .spines {
             // The Pair keeps the Spine at the Rail; the full Sidebar comes in as an overlay.
             isSidebarOverlayOpen = true
@@ -515,8 +524,12 @@ final class BrowserStore {
         library.scheduleSave()
     }
 
-    /// The Spine button cycles states.
+    /// The Spine button cycles states. Without room for the Spine it pulls the Sidebar in and out.
     func cycleSpine() {
+        guard hasRoomForSpine else {
+            isSidebarOverlayOpen.toggle()
+            return
+        }
         if isPair {
             setSpine(spineState == .hidden ? .rail : .hidden)
             return

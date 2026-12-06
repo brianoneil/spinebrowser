@@ -44,10 +44,7 @@ struct PadToolbar: View {
         HStack(spacing: Self.gap) {
             HStack(spacing: Self.gap) {
             GlassCircle(label: "Spine", symbol: "sidebar.left", help: "Change the Spine’s width (⌃⌘S)") {
-                withAnimation(spring) {
-                    // A narrow window only has the overlay; the open layout cycles the Spine's widths.
-                    if showsPair { store.cycleSpine() } else { store.isSidebarOverlayOpen.toggle() }
-                }
+                withAnimation(spring) { store.cycleSpine() }
             }
             HStack(spacing: 0) {
                 BarIcon(label: "Back", symbol: "chevron.left", help: "Back (⌘[)", isEnabled: store.canGoBack) {
