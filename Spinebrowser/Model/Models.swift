@@ -123,6 +123,8 @@ struct BrowserSettings: Codable, Equatable {
     var trueBlackAtNight = false
     /// Duo, open: pages run under the system column, and its controls slide away while you read.
     var hidesControlsWhileReading = false
+    /// The docked Sidebar's width, as last dragged.
+    var sidebarWidth: CGFloat = Metrics.sidebarWidth
     var reader = ReaderPreferences()
 
     init() {}
@@ -137,6 +139,9 @@ struct BrowserSettings: Codable, Equatable {
         trueBlackAtNight = (try? c.decodeIfPresent(Bool.self, forKey: .trueBlackAtNight)) ?? defaults.trueBlackAtNight
         hidesControlsWhileReading = (try? c.decodeIfPresent(Bool.self, forKey: .hidesControlsWhileReading))
             ?? defaults.hidesControlsWhileReading
+        sidebarWidth = (try? c.decodeIfPresent(CGFloat.self, forKey: .sidebarWidth))
+            .map { min(max($0, Metrics.sidebarWidthRange.lowerBound), Metrics.sidebarWidthRange.upperBound) }
+            ?? defaults.sidebarWidth
         reader = (try? c.decodeIfPresent(ReaderPreferences.self, forKey: .reader)) ?? defaults.reader
     }
 }

@@ -20,7 +20,10 @@ struct OpenFlatLayout: View {
             let isOpenDisplay = geo.size.width >= Metrics.openMinimumWidth
             // On the cover the Spine only exists as an overlay.
             let state: SpineState = isOpenDisplay ? store.spineState : .hidden
-            let resting = Self.width(for: state)
+            // The docked Sidebar keeps the width it was dragged to, short of crowding the page.
+            let widest = Self.widestSidebar(in: geo.size.width)
+            let sidebarWidth = min(store.settings.sidebarWidth, widest)
+            let resting = Self.width(for: state, sidebar: sidebarWidth)
             let spineWidth = dragWidth ?? resting
             let showsSidebar = dragWidth.map { $0 > 168 } ?? (state == .sidebar)
             let showsPair = store.isPair && isOpenDisplay
@@ -113,7 +116,8 @@ struct OpenFlatLayout: View {
                     .padding(.top, top + PadToolbar.top)
                 }
 
-                edgeHandle(state: state, resting: resting, spineWidth: spineWidth, canResize: isOpenDisplay && !store.isPair)
+                edgeHandle(state: state, resting: resting, spineWidth: spineWidth, sidebarWidth: sidebarWidth,
+                           widest: widest, canResize: isOpenDisplay && !store.isPair)
                     .padding(.leading, ownBar || hasColumn ? 0 : insets.leading)
 
                 if runsUnder {
@@ -164,12 +168,18 @@ struct OpenFlatLayout: View {
         }
     }
 
-    static func width(for state: SpineState) -> CGFloat {
+    static func width(for state: SpineState, sidebar: CGFloat) -> CGFloat {
         switch state {
-        case .sidebar: Metrics.sidebarWidth
+        case .sidebar: sidebar
         case .spines, .rail: Metrics.stripWidth
         case .hidden: 0
         }
+    }
+
+    /// The widest the docked Sidebar goes in a window this wide: the page keeps most of the room.
+    static func widestSidebar(in width: CGFloat) -> CGFloat {
+        let range = Metrics.sidebarWidthRange
+        return min(range.upperBound, max(range.lowerBound, width * 0.45))
     }
 
     /// The Duo lays its toolbar out as a column on the right, open or closed, and keeps its 84pt inset even
@@ -204,7 +214,8 @@ struct OpenFlatLayout: View {
     private func spine(state: SpineState, width: CGFloat, showsSidebar: Bool) -> some View {
         ZStack(alignment: .leading) {
             if showsSidebar {
-                SidebarView().transition(.opacity)
+                // Content follows the edge while it's dragged; narrower than the Sidebar goes, it's clipped.
+                SidebarView(width: max(width, Metrics.sidebarWidthRange.lowerBound)).transition(.opacity)
             } else if width > 0 {
                 StripView(mode: state == .rail ? .rail : store.preferredStrip).transition(.opacity)
             }
@@ -213,9 +224,12 @@ struct OpenFlatLayout: View {
         .clipped()
     }
 
-    /// Drag the Spine's right edge to snap between detents: 0 → 56 → 280.
+    /// Drag the Spine's right edge to snap between detents: 0 → 56 → the Sidebar. Released wide enough
+    /// for the Sidebar, it stays where it was let go, and keeps that width.
     /// Hidden, the same edge pulls the Sidebar over the page.
-    private func edgeHandle(state: SpineState, resting: CGFloat, spineWidth: CGFloat, canResize: Bool) -> some View {
+    private func edgeHandle(
+        state: SpineState, resting: CGFloat, spineWidth: CGFloat, sidebarWidth: CGFloat, widest: CGFloat, canResize: Bool
+    ) -> some View {
         let pullsOverlay = state == .hidden || !canResize
         return Color.clear
             .frame(width: 14)
@@ -228,7 +242,7 @@ struct OpenFlatLayout: View {
                         if pullsOverlay {
                             overlayPull = min(Metrics.sidebarWidth, max(0, value.translation.width))
                         } else {
-                            dragWidth = min(Metrics.sidebarWidth, max(0, resting + value.translation.width))
+                            dragWidth = min(widest, max(0, resting + value.translation.width))
                         }
                     }
                     .onEnded { value in
@@ -241,8 +255,19 @@ struct OpenFlatLayout: View {
                             return
                         }
                         let projected = resting + value.predictedEndTranslation.width
+                        let released = min(widest, max(0, resting + value.translation.width))
+                        let narrowest = Metrics.sidebarWidthRange.lowerBound
+                        // Let go wide enough, and not flung toward the strip: the Sidebar takes that width.
+                        if released >= narrowest, projected >= narrowest - 40 {
+                            withAnimation(spring) {
+                                store.updateSettings { $0.sidebarWidth = released }
+                                store.setSpine(.sidebar)
+                                dragWidth = nil
+                            }
+                            return
+                        }
                         let detents: [(CGFloat, SpineState)] = [
-                            (0, .hidden), (Metrics.stripWidth, store.preferredStrip), (Metrics.sidebarWidth, .sidebar),
+                            (0, .hidden), (Metrics.stripWidth, store.preferredStrip), (sidebarWidth, .sidebar),
                         ]
                         let target = detents.min { abs($0.0 - projected) < abs($1.0 - projected) }?.1 ?? state
                         withAnimation(spring) {
@@ -251,6 +276,9 @@ struct OpenFlatLayout: View {
                         }
                     }
             )
+            #if os(macOS)
+            .pointerStyle(canResize && !pullsOverlay ? .frameResize(position: .trailing) : nil)
+            #endif
             .accessibilityHidden(true)
     }
 

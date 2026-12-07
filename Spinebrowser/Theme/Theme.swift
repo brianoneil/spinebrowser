@@ -99,7 +99,10 @@ enum SpaceBinding: String, Codable, CaseIterable, Identifiable {
 }
 
 enum Metrics {
+    /// The Sidebar's width out of the box, and always as an overlay.
     static let sidebarWidth: CGFloat = 280
+    /// Docked, its edge drags anywhere in this range. Narrower than the low end, it lets go to the strip.
+    static let sidebarWidthRange: ClosedRange<CGFloat> = 240...420
     static let stripWidth: CGFloat = 56
     static let cardRadius: CGFloat = 22
     static let pairGutter: CGFloat = 12
