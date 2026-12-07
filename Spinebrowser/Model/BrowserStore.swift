@@ -58,11 +58,14 @@ final class BrowserStore {
         didSet { isAddressHidden ? addressFade?.cancel() : scheduleAddressFade() }
     }
 
-    /// With "Hide controls while reading" on, the controls have been swiped off the right edge. Like a
-    /// hidden Spine, they stay put until they're pulled back in.
+    /// With "Hide controls while reading" on, the controls have been swiped off the edge. Like a hidden
+    /// Spine, they stay put until they're pulled back in.
     private(set) var isColumnTucked = false
-    /// The open display is showing one page under the column, with the app's own glass controls.
+    /// One page is running under the system's controls, with the app's own glass in their place: the
+    /// Duo's column, open or closed, or another phone's top and bottom bars.
     private(set) var columnRunsUnder = false
+    /// The system lays its controls out as a column on the right, as on the Duo. Other phones use bars.
+    @ObservationIgnored var hasSystemColumn = true
 
     @ObservationIgnored private var lastTabBySpace: [UUID: UUID] = [:]
     @ObservationIgnored private var lastStrip: SpineState = .spines

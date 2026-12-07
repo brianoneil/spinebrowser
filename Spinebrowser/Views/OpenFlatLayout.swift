@@ -31,8 +31,6 @@ struct OpenFlatLayout: View {
             let ownBar = Platform.drawsOwnToolbar
             // The Mac's bar sits in the hidden title bar's row, so that inset isn't added again.
             let top: CGFloat = Platform.isMac ? 0 : insets.top
-            // Mac: one page is paper to the window's edges. The Pair keeps its two cards.
-            let flush = Platform.isMac && !showsPair
             let corner = geo.containerCornerInsets.topLeading
             // Under the window controls the Space header sits a row below them, not a full corner below.
             let spineTop: CGFloat = Platform.isMac ? 26
@@ -43,9 +41,16 @@ struct OpenFlatLayout: View {
             let reading = isOpenDisplay && !store.isPair
                 ? store.focusedTab.flatMap { store.readerSession(for: $0.id)?.isReady == true ? $0 : nil }
                 : nil
-            // "Hide controls while reading": on the open Duo one page runs under the system column, and
-            // the column's glass floats over it. Hidden bars still leave their inset, so it's ignored here.
-            let runsUnder = !ownBar && isOpenDisplay && !showsPair && store.settings.hidesControlsWhileReading
+            // "Hide controls while reading": one page runs under the system's controls, and the app draws
+            // its own glass in their place so it can follow a finger. On the Duo, open or closed, that's the
+            // column on the right; hidden, it still leaves its inset, so the inset is ignored here. Other
+            // phones put their controls in bars across the top and bottom.
+            let runsUnder = !ownBar && !showsPair && store.settings.hidesControlsWhileReading
+            let hasColumn = Self.hasSystemColumn(insets)
+            let barsRunUnder = runsUnder && !hasColumn
+            // Mac: one page is paper to the window's edges. The Pair keeps its two cards. A phone's page
+            // under its bars goes to the edges too.
+            let flush = Platform.isMac && !showsPair || barsRunUnder
 
             ZStack(alignment: .topLeading) {
                 // On the Duo the space's cloth runs behind everything, so the column on the right is
@@ -66,7 +71,8 @@ struct OpenFlatLayout: View {
                 } else {
                 HStack(spacing: 0) {
                     spine(state: state, width: spineWidth, showsSidebar: showsSidebar)
-                        .environment(\.spineTopInset, spineTop)
+                        // Beside a phone's page in landscape, the Space header sits below the floating top bar.
+                        .environment(\.spineTopInset, barsRunUnder ? SwipeBars.clearance(insets: insets, shown: true) : spineTop)
                     PageArea(
                         spineWidth: spineWidth,
                         joined: !showsSidebar && spineWidth > 0 && !showsPair,
@@ -75,18 +81,28 @@ struct OpenFlatLayout: View {
                         isBent: Self.isBent(in: geo),
                         creaseX: hasFold ? Self.creaseX(in: geo) : nil,
                         flush: flush,
-                        runsUnder: runsUnder
+                        runsUnder: runsUnder && hasColumn,
+                        // The cover's page is narrow enough that the column would sit on the address and
+                        // the command bar, so they keep clear of it while it shows. Open, they're centred
+                        // well away from it.
+                        chromeTrailing: runsUnder && hasColumn && !isOpenDisplay && !store.isColumnTucked
+                            ? SwipeColumn.width : 0,
+                        // A phone's address and command bar sit below its top bar while it shows.
+                        chromeTop: barsRunUnder ? SwipeBars.clearance(insets: insets, shown: !store.isColumnTucked) : 0
                     )
                     .padding(.top, ownBar ? top + PadToolbar.band : 0)
                     .padding(.bottom, ownBar && !Platform.isMac ? 14 : 0)
                     // The bar's buttons sit on the paper.
                     .background(flush ? p.page : .clear)
                 }
-                .padding(.trailing, runsUnder ? 0 : insets.trailing)
+                .padding(.trailing, runsUnder && hasColumn ? 0 : insets.trailing)
+                // A phone on its side keeps the camera's inset on the left too. The Duo has none there.
+                .padding(.leading, ownBar || hasColumn ? 0 : insets.leading)
                 // Upright, the system bar runs across the top and owns taps there. Flat it's 0.
                 // Running under the column, the status steps aside with the controls, and its inset
-                // with it. Ignoring it keeps the page still as they come and go.
-                .padding(.top, ownBar || runsUnder ? 0 : insets.top)
+                // with it. Ignoring it keeps the page still as they come and go. A phone's page under its
+                // bars still starts below the status bar, clear of the camera.
+                .padding(.top, ownBar || runsUnder && hasColumn ? 0 : insets.top)
 
                 if ownBar {
                     PadToolbar(
@@ -98,16 +114,31 @@ struct OpenFlatLayout: View {
                 }
 
                 edgeHandle(state: state, resting: resting, spineWidth: spineWidth, canResize: isOpenDisplay && !store.isPair)
+                    .padding(.leading, ownBar || hasColumn ? 0 : insets.leading)
 
                 if runsUnder {
-                    SwipeColumn()
-                        .transition(.opacity)
+                    Group {
+                        if hasColumn {
+                            SwipeColumn(isOpenDisplay: isOpenDisplay)
+                        } else {
+                            SwipeBars(insets: insets)
+                        }
+                    }
+                    .transition(.opacity)
                 }
 
                 if !showsSidebar {
-                    sidebarOverlay
-                        .environment(\.spineTopInset, spineTop)
-                        .padding(.top, ownBar || runsUnder ? 0 : insets.top)
+                    // A phone's bottom bar sits over the page, so the Sidebar's field stays above it, and
+                    // the Spine button stays in reach to put it away.
+                    sidebarOverlay(bottom: ownBar || hasColumn ? 0
+                        : barsRunUnder && !store.isColumnTucked
+                            ? SwipeBars.footClearance(compact: geo.size.width > geo.size.height)
+                            : insets.bottom)
+                        // In a narrow iPad or Mac window the Sidebar comes in below the bar, so the Spine
+                        // button stays in reach to put it away again.
+                        .environment(\.spineTopInset, ownBar && !isOpenDisplay ? 0 : spineTop)
+                        .padding(.top, ownBar ? (isOpenDisplay ? 0 : top + PadToolbar.band)
+                            : runsUnder && hasColumn ? 0 : insets.top)
                 }
                 }
             }
@@ -118,8 +149,9 @@ struct OpenFlatLayout: View {
                 // The Spine takes its place in the row again, so the overlay steps aside.
                 if open { store.isSidebarOverlayOpen = false }
             }
-            // The cover, the Pair, or the setting turned off: the system's column comes back.
+            // The Pair, or the setting turned off: the system's controls come back.
             .onChange(of: runsUnder, initial: true) { _, under in store.setColumnRunsUnder(under) }
+            .onChange(of: hasColumn, initial: true) { _, column in store.hasSystemColumn = column }
             .onChange(of: geo.size.width >= Metrics.sidebarMinimumWidth, initial: true) { _, roomy in
                 // On iPad a window under 1000pt starts in Spines; widen it and the Sidebar comes back.
                 if ownBar { store.fitSpine(roomForSidebar: roomy) }
@@ -138,6 +170,12 @@ struct OpenFlatLayout: View {
         case .spines, .rail: Metrics.stripWidth
         case .hidden: 0
         }
+    }
+
+    /// The Duo lays its toolbar out as a column on the right, open or closed, and keeps its 84pt inset even
+    /// while hidden. Other phones run bars across the top and bottom; their side insets stay under 80.
+    static func hasSystemColumn(_ insets: EdgeInsets) -> Bool {
+        insets.trailing >= 80
     }
 
     /// Read the crease from the system's reserved regions; never guess it.
@@ -217,7 +255,7 @@ struct OpenFlatLayout: View {
     }
 
     /// The full Sidebar sliding over the page with a scrim. It slides away after a pick.
-    private var sidebarOverlay: some View {
+    private func sidebarOverlay(bottom: CGFloat) -> some View {
         let extent = overlayPull ?? (store.isSidebarOverlayOpen ? Metrics.sidebarWidth : 0)
         let progress = extent / Metrics.sidebarWidth
         let shape = UnevenRoundedRectangle(
@@ -234,6 +272,7 @@ struct OpenFlatLayout: View {
 
             SidebarView()
                 .clipShape(shape)
+                .padding(.bottom, bottom)
                 .shadow(color: Color(hex: 0x221D18, opacity: p.isDark ? 0 : 0.16 * progress), radius: 20, x: 8)
                 .offset(x: extent - Metrics.sidebarWidth - (progress == 0 ? 40 : 0))
                 .gesture(
@@ -269,6 +308,10 @@ private struct PageArea: View {
     var flush = false
     /// One page runs under the Duo's system column: square on the right, to the display's edges.
     var runsUnder = false
+    /// The floating column's width over the card's right side, while it shows.
+    var chromeTrailing: CGFloat = 0
+    /// How far down the floating top bar reaches over the card, while it shows.
+    var chromeTop: CGFloat = 0
 
     @Environment(BrowserStore.self) private var store
     /// The divider's position while a finger moves it. The store only hears where it comes to rest.
@@ -334,7 +377,10 @@ private struct PageArea: View {
         let lead: CGFloat = joined || flush ? 0 : Self.gutter
         let trailing: CGFloat = flush || runsUnder ? 0 : Self.trailing
         let foldX = crease ?? (lead + width - trailing) / 2
-        return PageCard(paneIndex: store.focusedPaneIndex, joined: joined, flush: flush, squareTrailing: runsUnder)
+        return PageCard(
+            paneIndex: store.focusedPaneIndex, joined: joined, flush: flush,
+            squareTrailing: runsUnder, chromeTrailing: chromeTrailing, chromeTop: chromeTop
+        )
             .overlay(alignment: .leading) {
                 // A tab carried over the page can start a Pair on either side of the fold.
                 if isOpenDisplay, case let .tab(tabID) = store.drag, store.focusedPane.tabID != tabID {
@@ -367,6 +413,9 @@ private struct PageArea: View {
 /// Swipe them off to the right and they stay off, like a hidden Spine; pull in from the right edge, or
 /// tap the grabber left there, and they come back. They sit where the system puts its own.
 private struct SwipeColumn: View {
+    /// The open display or the cover. The cover's column sets its controls lower, below the camera.
+    let isOpenDisplay: Bool
+
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -376,10 +425,12 @@ private struct SwipeColumn: View {
 
     static let width: CGFloat = 84
     static let button: CGFloat = 48
-    /// The system centres its controls 48.5pt in from the edge; these sit on the same line.
-    static let lead: CGFloat = 11
-    /// Below the clock and status ring, which keep the column's top 124pt.
-    static let top: CGFloat = 125
+    /// The system centres its controls 48.5pt in from the edge open, 48pt on the cover; these sit on
+    /// the same line.
+    private var lead: CGFloat { isOpenDisplay ? 11 : 12 }
+    /// Below the clock and status ring, which keep the open column's top 124pt. The cover's camera sits
+    /// above them there, so its controls start 174pt down.
+    private var top: CGFloat { isOpenDisplay ? 125 : 174 }
     static let bottom: CGFloat = 24
     static let gap: CGFloat = 12
 
@@ -453,10 +504,10 @@ private struct SwipeColumn: View {
             .glassEffect(.regular.tint(p.accent).interactive(), in: Circle())
             .accessibilityLabel("New tab")
         }
-        .padding(.top, Self.top)
+        .padding(.top, top)
         .padding(.bottom, Self.bottom)
         .frame(width: Self.button)
-        .padding(.leading, Self.lead)
+        .padding(.leading, lead)
         .frame(width: Self.width, alignment: .leading)
         .frame(maxHeight: .infinity)
         // The whole column takes the swipe, between the buttons as well as on them.
@@ -535,6 +586,217 @@ private struct SwipeColumn: View {
             }
             .onEnded { value in
                 settle(open: value.predictedEndTranslation.width < Self.width / 2)
+            }
+    }
+
+    private func settle(open: Bool) {
+        withAnimation(Motion.spring(reduce: reduceMotion)) {
+            store.setColumnTucked(!open)
+            pull = nil
+        }
+    }
+}
+
+/// "Hide controls while reading" on a phone without the Duo's column: the system's top and bottom bars,
+/// drawn by the app in the same places so they can follow a finger. Swipe the top bar up or the bottom
+/// bar down and both step away, with the status bar; tap or pull up the grabber left at the foot to
+/// bring them back.
+private struct SwipeBars: View {
+    /// Safe-area insets with the system's bars hidden: the status bar and the home indicator.
+    let insets: EdgeInsets
+
+    @Environment(BrowserStore.self) private var store
+    @Environment(\.palette) private var p
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    /// How much of the bars show while a finger moves them, 0 to 1. Nil at rest.
+    @State private var pull: CGFloat?
+
+    /// The top bar's buttons, as the system draws them.
+    static let topButton: CGFloat = 44
+    static let gap: CGFloat = 12
+    /// How far a swipe carries the bars off.
+    static let travel: CGFloat = 120
+
+    /// The top bar sits on the status bar's foot. In landscape there's no status bar; it keeps 24pt.
+    static func barTop(_ insets: EdgeInsets) -> CGFloat { max(insets.top, 24) }
+
+    /// How far the top bar reaches into the page, which starts below the status bar: the address and
+    /// command bar sit below it. Tucked away, nothing.
+    static func clearance(insets: EdgeInsets, shown: Bool) -> CGFloat {
+        shown ? max(0, barTop(insets) + topButton - insets.top) : 0
+    }
+
+    /// How far up the bottom bar reaches, with a gap above it.
+    static func footClearance(compact: Bool) -> CGFloat {
+        compact ? 24 + 44 + gap : 28 + 48 + gap
+    }
+
+    /// The system pulls its bar items 24pt into a landscape phone's side insets, and keeps 16pt otherwise.
+    private func margin(_ inset: CGFloat) -> CGFloat { max(16, inset - 24) }
+    /// Landscape squeezes the bottom bar: 44pt buttons 24pt up, against 48pt and 28pt upright.
+    private var isCompact: Bool { verticalSizeClass == .compact }
+    private var bottomButton: CGFloat { isCompact ? 44 : 48 }
+    private var bottom: CGFloat { isCompact ? 24 : 28 }
+
+    var body: some View {
+        let progress = pull ?? (store.isColumnTucked ? 0 : 1)
+        let hidden = 1 - progress
+        ZStack {
+            // Reduce Motion: no slide, the bars fade in place.
+            topBar
+                .offset(y: reduceMotion ? 0 : -hidden * (Self.barTop(insets) + Self.topButton + 8))
+                .opacity(reduceMotion ? progress : 1)
+                .frame(maxHeight: .infinity, alignment: .top)
+            bottomBar
+                .offset(y: reduceMotion ? 0 : hidden * (bottom + bottomButton + 8))
+                .opacity(reduceMotion ? progress : 1)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+            if store.isColumnTucked || pull != nil {
+                grabber
+                    .opacity(hidden)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    // MARK: The bars
+
+    private var topBar: some View {
+        let spring = Motion.spring(reduce: reduceMotion)
+        let runtime = store.focusedRuntime
+        let focusedID = store.focusedPane.tabID
+        return HStack(spacing: Self.gap) {
+            HStack(spacing: 8) {
+                icon("Back", "chevron.left", isEnabled: store.canGoBack) {
+                    withAnimation(spring) { store.goBack() }
+                }
+                icon("Forward", "chevron.right", isEnabled: runtime.canGoForward) {
+                    if let focusedID { store.engine.goForward(focusedID) }
+                }
+            }
+            .glassEffect(.regular.interactive(), in: Capsule())
+
+            Spacer(minLength: 0)
+
+            if let url = store.focusedTab.flatMap({ store.currentURL(for: $0) }) {
+                ShareLink(item: url) { glyph("square.and.arrow.up", color: p.text, size: Self.topButton) }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: Circle())
+                    .accessibilityLabel("Share")
+            } else {
+                glyph("square.and.arrow.up", color: p.textTertiary, size: Self.topButton)
+                    .glassEffect(.regular, in: Circle())
+                    .accessibilityLabel("Share")
+                    .accessibilityAddTraits(.isButton)
+            }
+            circle(store.isPair ? "Close the Pair" : "Open a Pair", "rectangle.split.2x1", size: Self.topButton) {
+                withAnimation(spring) { store.togglePair() }
+            }
+        }
+        .padding(.leading, margin(insets.leading))
+        .padding(.trailing, margin(insets.trailing))
+        .padding(.top, Self.barTop(insets))
+        .contentShape(Rectangle())
+        .gesture(pushOff(direction: -1))
+        .allowsHitTesting(!store.isColumnTucked)
+        .accessibilityElement(children: .contain)
+        .accessibilityHidden(store.isColumnTucked)
+        .accessibilityAction(named: "Hide controls") { settle(open: false) }
+    }
+
+    private var bottomBar: some View {
+        let spring = Motion.spring(reduce: reduceMotion)
+        return HStack(spacing: Self.gap) {
+            circle("Spine", "sidebar.left", size: bottomButton) {
+                withAnimation(spring) { store.cycleSpine() }
+            }
+            // The one verdigris button.
+            Button {
+                withAnimation(spring) { _ = store.newTab() }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(p.onAccent)
+                    .frame(width: bottomButton, height: bottomButton)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.tint(p.accent).interactive(), in: Circle())
+            .accessibilityLabel("New tab")
+        }
+        .padding(.bottom, bottom)
+        .contentShape(Rectangle())
+        .gesture(pushOff(direction: 1))
+        .allowsHitTesting(!store.isColumnTucked)
+        .accessibilityElement(children: .contain)
+        .accessibilityHidden(store.isColumnTucked)
+        .accessibilityAction(named: "Hide controls") { settle(open: false) }
+    }
+
+    private func glyph(_ symbol: String, color: Color, size: CGFloat) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 18, weight: .medium))
+            .foregroundStyle(color)
+            .frame(width: size, height: size)
+    }
+
+    private func icon(_ label: String, _ symbol: String, isEnabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) { glyph(symbol, color: isEnabled ? p.text : p.textTertiary, size: Self.topButton) }
+            .buttonStyle(.plain)
+            .disabled(!isEnabled)
+            .accessibilityLabel(label)
+    }
+
+    private func circle(_ label: String, _ symbol: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) { glyph(symbol, color: p.text, size: size) }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: Circle())
+            .accessibilityLabel(label)
+    }
+
+    // MARK: The grabber
+
+    /// Tucked away, a grabber at the foot brings the bars back: tap it or pull it up. It sits above the
+    /// home indicator, clear of the system's own swipe.
+    private var grabber: some View {
+        Capsule()
+            .fill(p.textTertiary.opacity(0.75))
+            .overlay(Capsule().strokeBorder(p.page.opacity(0.6), lineWidth: 1))
+            .frame(width: 44, height: 6)
+            .frame(width: 120, height: 32)
+            .contentShape(Rectangle())
+            .onTapGesture { settle(open: true) }
+            .gesture(pullIn)
+            .padding(.bottom, max(insets.bottom, 12) + 8)
+            .accessibilityElement()
+            .accessibilityLabel("Show controls")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { settle(open: true) }
+    }
+
+    // MARK: Gestures
+
+    /// A swipe toward the bar's own edge: up for the top bar (-1), down for the bottom bar (1). The
+    /// bars sit close to the display's edges, so a short flick is enough.
+    private func pushOff(direction: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .onChanged { value in
+                pull = min(1, max(0, 1 - direction * value.translation.height / Self.travel))
+            }
+            .onEnded { value in
+                settle(open: direction * value.predictedEndTranslation.height < Self.travel / 4)
+            }
+    }
+
+    private var pullIn: some Gesture {
+        DragGesture(minimumDistance: 6, coordinateSpace: .global)
+            .onChanged { value in
+                pull = min(1, max(0, -value.translation.height / Self.travel))
+            }
+            .onEnded { value in
+                settle(open: -value.predictedEndTranslation.height > Self.travel / 2)
             }
     }
 

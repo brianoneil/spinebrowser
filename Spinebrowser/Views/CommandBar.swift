@@ -3,6 +3,11 @@ import SwiftUI
 /// One field for addresses, search, tab switching, the archive and commands.
 /// It floats over the focused page. Tabs first, then actions, so you switch instead of duplicating.
 struct CommandBar: View {
+    /// Room the panel leaves above and to its right for controls floating over the page. The scrim
+    /// still covers it.
+    var topClearance: CGFloat = 0
+    var trailingClearance: CGFloat = 0
+
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -27,7 +32,7 @@ struct CommandBar: View {
             let top = geo.frame(in: .global).minY
             let visible = min(geo.size.height, keyboardTop - top)
             // On the Mac the address is in the bar above, so the panel drops in just under it.
-            let panelTop: CGFloat = Platform.isMac ? 10 : 54
+            let panelTop: CGFloat = (Platform.isMac ? 10 : 54) + topClearance
             let resultsMax = max(88, visible - panelTop - 57 - 16)
             ZStack(alignment: .top) {
                 p.scrim
@@ -60,6 +65,7 @@ struct CommandBar: View {
                 .shadow(color: Color(hex: 0x221D18, opacity: p.isDark ? 0 : 0.18), radius: 24, y: 12)
                 .frame(maxWidth: 480)
                 .padding(.horizontal, 16)
+                .padding(.trailing, trailingClearance)
                 .padding(.top, panelTop)
                 .frame(maxWidth: .infinity)
             }
