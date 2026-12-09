@@ -156,8 +156,8 @@ enum HistoryPersistence {
 
     static func load() -> History {
         guard let url = fileURL, let data = try? Data(contentsOf: url),
-              let visits = try? JSONDecoder().decode([Visit].self, from: data) else { return History() }
-        return History(visits: visits)
+              let visits = decodeKeepingCopy(LossyArray<Visit>.self, from: data, at: url) else { return History() }
+        return History(visits: visits.elements)
     }
 
     static func save(_ history: History) {

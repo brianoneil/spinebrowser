@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// The Spine at 280pt: space header and bindings, Essentials, Pinned, Today with its copper
+/// The Spine at full width (280pt unless dragged wider or narrower): space header and bindings, Essentials, Pinned, Today with its copper
 /// countdown, and Search or command. The home for organizing.
 struct SidebarView: View {
+    var width: CGFloat = Metrics.sidebarWidth
+
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -27,7 +29,7 @@ struct SidebarView: View {
         .padding(.leading, SpineMetrics.leading)
         .padding(.trailing, SpineMetrics.trailing)
         .padding(.bottom, SpineMetrics.bottom)
-        .frame(width: Metrics.sidebarWidth)
+        .frame(width: width)
         .frame(maxHeight: .infinity)
         .background(
             LinearGradient(colors: [binding.tint(p), binding.deep(p)], startPoint: .top, endPoint: .bottom)

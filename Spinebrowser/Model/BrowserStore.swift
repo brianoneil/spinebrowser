@@ -42,6 +42,9 @@ final class BrowserStore {
     private(set) var glance: Glance?
     /// The window can show two pages side by side. The cover and narrow iPad windows can't.
     @ObservationIgnored var hasRoomForPair = true
+    /// The window is wide enough for the Spine beside the page. Below that the Spine button pulls
+    /// the Sidebar over the page instead.
+    @ObservationIgnored var hasRoomForSpine = true
     var isSidebarOverlayOpen = false
     var isArchiveOpen = false
     /// The space being named and bound, if its sheet is up.
@@ -55,11 +58,14 @@ final class BrowserStore {
         didSet { isAddressHidden ? addressFade?.cancel() : scheduleAddressFade() }
     }
 
-    /// With "Hide controls while reading" on, the controls have been swiped off the right edge. Like a
-    /// hidden Spine, they stay put until they're pulled back in.
+    /// With "Hide controls while reading" on, the controls have been swiped off the edge. Like a hidden
+    /// Spine, they stay put until they're pulled back in.
     private(set) var isColumnTucked = false
-    /// The open display is showing one page under the column, with the app's own glass controls.
+    /// One page is running under the system's controls, with the app's own glass in their place: the
+    /// Duo's column, open or closed, or another phone's top and bottom bars.
     private(set) var columnRunsUnder = false
+    /// The system lays its controls out as a column on the right, as on the Duo. Other phones use bars.
+    @ObservationIgnored var hasSystemColumn = true
 
     @ObservationIgnored private var lastTabBySpace: [UUID: UUID] = [:]
     @ObservationIgnored private var lastStrip: SpineState = .spines
@@ -505,6 +511,12 @@ final class BrowserStore {
     // MARK: The Spine
 
     func setSpine(_ state: SpineState) {
+        // The cover has no room for the Spine beside the page. Any width but Hidden means the
+        // Sidebar slides in over it.
+        guard hasRoomForSpine else {
+            isSidebarOverlayOpen = state != .hidden
+            return
+        }
         if isPair, state == .sidebar || state == .spines {
             // The Pair keeps the Spine at the Rail; the full Sidebar comes in as an overlay.
             isSidebarOverlayOpen = true
@@ -515,8 +527,12 @@ final class BrowserStore {
         library.scheduleSave()
     }
 
-    /// The Spine button cycles states.
+    /// The Spine button cycles states. Without room for the Spine it pulls the Sidebar in and out.
     func cycleSpine() {
+        guard hasRoomForSpine else {
+            isSidebarOverlayOpen.toggle()
+            return
+        }
         if isPair {
             setSpine(spineState == .hidden ? .rail : .hidden)
             return

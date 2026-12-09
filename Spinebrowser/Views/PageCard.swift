@@ -10,6 +10,11 @@ struct PageCard: View {
     var flush = false
     /// The page runs under the Duo's system column, so its right side is square to the display's edge.
     var squareTrailing = false
+    /// How much of the card's right side the floating column covers. The app's own chrome keeps clear
+    /// of it; the web page still runs under.
+    var chromeTrailing: CGFloat = 0
+    /// How much of the card's top the floating top bar covers. The address and command bar sit below it.
+    var chromeTop: CGFloat = 0
 
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
@@ -60,6 +65,7 @@ struct PageCard: View {
                     }
                 } else {
                     StartPage(space: space)
+                        .padding(.trailing, chromeTrailing)
                         .contentShape(Rectangle())
                         .onTapGesture { store.focus(pane: paneIndex) }
                 }
@@ -69,6 +75,8 @@ struct PageCard: View {
                 // On the Mac the address lives in the bar.
                 if !isPair, !Platform.isMac, let tab, tab.url != nil {
                     AddressChrome(tab: tab)
+                        .padding(.trailing, chromeTrailing)
+                        .padding(.top, chromeTop)
                 }
             }
         }
@@ -76,7 +84,7 @@ struct PageCard: View {
         .background(p.page)
         .overlay {
             if store.isCommandBarOpen, isFocused {
-                CommandBar().transition(.opacity)
+                CommandBar(topClearance: chromeTop, trailingClearance: chromeTrailing).transition(.opacity)
             }
         }
         .overlay {

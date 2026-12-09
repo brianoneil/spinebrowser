@@ -308,11 +308,14 @@ private struct AppearanceSection: View {
                 isLocked: !pro.isPro
             )
 
-            // The Duo's system column. iPad and the Mac draw their own bar, so they have nothing to hide.
+            // The Duo's system column, or another phone's bars. iPad and the Mac draw their own bar, so they
+            // have nothing to hide.
             if !Platform.isMac && !Platform.drawsOwnToolbar {
                 ToggleRow(
                     title: "Hide controls while reading",
-                    detail: "Pages run under the column on the right. Swipe the controls off to the right, and in from the edge to bring them back.",
+                    detail: store.hasSystemColumn
+                        ? "Pages run under the column on the right. Swipe the controls off to the right, and in from the edge to bring them back."
+                        : "Pages run under the bars at the top and bottom. Swipe either one off its edge, and tap the handle at the bottom to bring them back.",
                     isOn: Binding(
                         get: { store.settings.hidesControlsWhileReading },
                         set: { isOn in

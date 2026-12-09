@@ -123,6 +123,8 @@ struct BrowserSettings: Codable, Equatable {
     var trueBlackAtNight = false
     /// Duo, open: pages run under the system column, and its controls slide away while you read.
     var hidesControlsWhileReading = false
+    /// The docked Sidebar's width, as last dragged.
+    var sidebarWidth: CGFloat = Metrics.sidebarWidth
     var reader = ReaderPreferences()
 
     init() {}
@@ -137,6 +139,9 @@ struct BrowserSettings: Codable, Equatable {
         trueBlackAtNight = (try? c.decodeIfPresent(Bool.self, forKey: .trueBlackAtNight)) ?? defaults.trueBlackAtNight
         hidesControlsWhileReading = (try? c.decodeIfPresent(Bool.self, forKey: .hidesControlsWhileReading))
             ?? defaults.hidesControlsWhileReading
+        sidebarWidth = (try? c.decodeIfPresent(CGFloat.self, forKey: .sidebarWidth))
+            .map { min(max($0, Metrics.sidebarWidthRange.lowerBound), Metrics.sidebarWidthRange.upperBound) }
+            ?? defaults.sidebarWidth
         reader = (try? c.decodeIfPresent(ReaderPreferences.self, forKey: .reader)) ?? defaults.reader
     }
 }
@@ -176,6 +181,88 @@ struct ReaderPreferences: Codable, Equatable {
 
 extension Comparable {
     func clamped(to range: ClosedRange<Self>) -> Self { min(max(self, range.lowerBound), range.upperBound) }
+}
+
+// MARK: Forgiving decoding
+
+// Saved state has to survive a downgrade or a damaged record. Lists decode record by record and
+// enums fall back to a default, so one value an older build can't read costs that value, not the file.
+
+/// Counts what a decode had to drop or replace. Persistence keeps a copy of the file when it isn't zero.
+final class DecodeTally {
+    var losses = 0
+
+    static let key = CodingUserInfoKey(rawValue: "spinebrowser.decodeTally")!
+
+    static func note(_ decoder: Decoder) {
+        (decoder.userInfo[key] as? DecodeTally)?.losses += 1
+    }
+}
+
+/// A list that skips the records it can't decode instead of failing as a whole.
+struct LossyArray<Element: Decodable>: Decodable {
+    var elements: [Element]
+
+    init(from decoder: Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        var elements: [Element] = []
+        while !container.isAtEnd {
+            let index = container.currentIndex
+            if let element = try? container.decode(Element.self) {
+                elements.append(element)
+                continue
+            }
+            DecodeTally.note(decoder)
+            _ = try? container.decode(Skip.self)
+            // Never spin on a record the container won't step past.
+            if container.currentIndex == index { break }
+        }
+        self.elements = elements
+    }
+
+    private struct Skip: Decodable {
+        init(from decoder: Decoder) {}
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// The records under `key` that decode, or nil when the key is missing or isn't a list.
+    func decodeLossy<T: Decodable>(_ type: [T].Type, forKey key: Key) -> [T]? {
+        decodeNoting(LossyArray<T>.self, forKey: key)?.elements
+    }
+
+    /// The value under `key`, or nil when it's missing or won't decode. A failed decode is tallied.
+    func decodeNoting<T: Decodable>(_ type: T.Type, forKey key: Key) -> T? {
+        do {
+            return try decodeIfPresent(type, forKey: key)
+        } catch {
+            if let decoder = try? superDecoder(forKey: key) { DecodeTally.note(decoder) }
+            return nil
+        }
+    }
+}
+
+extension RawRepresentable where RawValue == String {
+    /// Decodes a saved case, reading one this build doesn't know as `fallback`.
+    static func decode(from decoder: Decoder, fallback: Self) throws -> Self {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        if let value = Self(rawValue: raw) { return value }
+        DecodeTally.note(decoder)
+        return fallback
+    }
+}
+
+extension TabTier {
+    /// An unknown tier reads as Today, so the tab stays and archives in time rather than vanishing.
+    init(from decoder: Decoder) throws { self = try .decode(from: decoder, fallback: .today) }
+}
+
+extension SpineState {
+    init(from decoder: Decoder) throws { self = try .decode(from: decoder, fallback: .sidebar) }
+}
+
+extension SpaceBinding {
+    init(from decoder: Decoder) throws { self = try .decode(from: decoder, fallback: .graphite) }
 }
 
 /// Live web state that never persists.

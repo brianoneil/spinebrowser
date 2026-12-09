@@ -823,7 +823,7 @@ struct WindowSnapshot: Codable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        panes = try c.decode([Pane].self, forKey: .panes)
+        panes = c.decodeLossy([Pane].self, forKey: .panes) ?? []
         focusedPaneIndex = try c.decode(Int.self, forKey: .focusedPaneIndex)
         spineState = try c.decode(SpineState.self, forKey: .spineState)
         lastTabBySpace = try c.decode([UUID: UUID].self, forKey: .lastTabBySpace)
@@ -872,12 +872,58 @@ enum Persistence {
 
     static func load() -> Snapshot? {
         guard let url = fileURL, let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(Snapshot.self, from: data)
+        return decodeKeepingCopy(Snapshot.self, from: data, at: url) { $0.spaces.isEmpty }
     }
 
     static func save(_ snapshot: Snapshot) {
         guard let url = fileURL, let data = try? JSONEncoder().encode(snapshot) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: .atomic)
+    }
+}
+
+/// Decodes a saved file. When the decode fails, comes back empty, or had to drop or replace
+/// anything, the file is copied aside first, so the next save can't overwrite the only full copy.
+func decodeKeepingCopy<T: Decodable>(
+    _ type: T.Type, from data: Data, at url: URL, isEmpty: (T) -> Bool = { _ in false }
+) -> T? {
+    let tally = DecodeTally()
+    let decoder = JSONDecoder()
+    decoder.userInfo[DecodeTally.key] = tally
+    let value = try? decoder.decode(T.self, from: data)
+    if value == nil || value.map(isEmpty) == true || tally.losses > 0 {
+        keepCopy(of: url)
+    }
+    return value
+}
+
+/// Copies `state.json` to `state.unreadable-20261206-142311.json` beside it.
+private func keepCopy(of url: URL) {
+    let stamp = Date.now.formatted(.verbatim(
+        "\(year: .defaultDigits)\(month: .twoDigits)\(day: .twoDigits)-\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)\(second: .twoDigits)",
+        timeZone: .current, calendar: Calendar(identifier: .gregorian)
+    ))
+    let name = "\(url.deletingPathExtension().lastPathComponent).unreadable-\(stamp).\(url.pathExtension)"
+    let copy = url.deletingLastPathComponent().appendingPathComponent(name)
+    try? FileManager.default.copyItem(at: url, to: copy)
+}
+
+// Each list decodes record by record and each value on its own, so a record or case this build
+// can't read drops alone. Lives in an extension so the memberwise init stays.
+extension Snapshot {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        spaces = c.decodeLossy([Space].self, forKey: .spaces) ?? []
+        tabs = c.decodeLossy([BrowserTab].self, forKey: .tabs) ?? []
+        archive = c.decodeLossy([ArchivedTab].self, forKey: .archive) ?? []
+        panes = c.decodeLossy([Pane].self, forKey: .panes) ?? []
+        focusedPaneIndex = c.decodeNoting(Int.self, forKey: .focusedPaneIndex) ?? 0
+        spineState = c.decodeNoting(SpineState.self, forKey: .spineState) ?? .sidebar
+        archiveAfterHours = c.decodeNoting(Double.self, forKey: .archiveAfterHours)
+        lastTabBySpace = c.decodeNoting([UUID: UUID].self, forKey: .lastTabBySpace) ?? [:]
+        settings = c.decodeNoting(BrowserSettings.self, forKey: .settings)
+        pairs = c.decodeLossy([TabPair].self, forKey: .pairs)
+        shownPairID = c.decodeNoting(UUID.self, forKey: .shownPairID)
+        windows = c.decodeNoting([UUID: WindowSnapshot].self, forKey: .windows)
     }
 }
