@@ -63,9 +63,9 @@ struct BrowserCommands: Commands {
             Button("Reopen Closed Tab") { store?.reopenClosedTab() }
                 .keyboardShortcut("t", modifiers: [.command, .shift])
                 .disabled(store?.library.recentlyClosed.isEmpty ?? true)
-            Button("Close Tab") { store?.closeFocusedTab() }
+            Button("Close Tab") { closeTab() }
                 .keyboardShortcut("w")
-                .disabled(focusedTabID == nil)
+                .disabled(!canCloseTab)
             Divider()
             Button("Next Tab") { store?.stepTab(by: 1) }
                 .keyboardShortcut(.tab, modifiers: .control)
@@ -104,6 +104,10 @@ struct BrowserCommands: Commands {
         }
 
         #if os(macOS)
+        // The system's File > Close also claims ⌘W and wins over Close Tab, so it goes.
+        // ⌘⇧W closes the window instead.
+        CommandGroup(replacing: .saveItem) {}
+
         CommandGroup(after: .newItem) {
             Button("Close Window") { (NSApp.keyWindow ?? NSApp.mainWindow)?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
@@ -145,6 +149,25 @@ struct BrowserCommands: Commands {
     }
 
     private var focusedTabID: UUID? { store?.focusedPane.tabID }
+
+    /// Closes the focused tab. On the Mac, a window with no tab left closes, as in Safari.
+    private func closeTab() {
+        if focusedTabID != nil {
+            store?.closeFocusedTab()
+        } else {
+            #if os(macOS)
+            (NSApp.keyWindow ?? NSApp.mainWindow)?.performClose(nil)
+            #endif
+        }
+    }
+
+    private var canCloseTab: Bool {
+        #if os(macOS)
+        true
+        #else
+        focusedTabID != nil
+        #endif
+    }
 
     /// Runs a page action on the focused window's tab.
     private func act(_ action: (BrowserStore, UUID) -> Void) {
