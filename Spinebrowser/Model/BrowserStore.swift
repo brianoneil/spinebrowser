@@ -46,10 +46,31 @@ final class BrowserStore {
     /// the Sidebar over the page instead.
     @ObservationIgnored var hasRoomForSpine = true
     var isSidebarOverlayOpen = false
+    /// The folder whose card is out beside the strip. One at a time.
+    private(set) var openFolderID: UUID?
+    /// The folder being named in place, in the Sidebar or at the head of its card.
+    private(set) var renamingFolderID: UUID?
+    /// What's been typed for it so far. Kept here, not in the field, so the name survives the
+    /// field leaving the screen: a card put away mid-word still keeps what was typed.
+    var folderNameDraft = ""
+    /// The tab being named in place: a row in the Sidebar, or in a folder's card.
+    private(set) var renamingTabID: UUID?
+    /// What's been typed for it so far. Kept here for the same reason as the folder's.
+    var tabNameDraft = ""
+    /// What the field began with, so a name left as it was isn't kept as a custom name.
+    @ObservationIgnored private var tabNameStart = ""
+    /// How many tabs each folder has taken in, so its mark can nod as one lands.
+    private(set) var folderArrivals: [UUID: Int] = [:]
+    /// How many times each bookmarklet has run here, so its icon can pulse. Set by `runBookmarklet`.
+    var bookmarkletRuns: [UUID: Int] = [:]
+    /// Bumps each time a line lands where it was dropped in Pinned or Essentials, for a light tap.
+    private(set) var landings = 0
     var isArchiveOpen = false
     /// The space being named and bound, if its sheet is up.
     var editingSpaceID: UUID?
     var isSettingsOpen = false
+    /// The sheet that brings in Spaces, tabs and history from Arc.
+    var isImportOpen = false
     /// The Mac's find bar, and what's in it.
     var isFindOpen = false
     var findText = ""
@@ -108,6 +129,10 @@ final class BrowserStore {
     func spineEntries(in spaceID: UUID) -> (pinned: [SpineEntry], today: [SpineEntry]) {
         library.spineEntries(in: spaceID)
     }
+    var folders: [TabFolder] { library.folders }
+    func folder(id: UUID?) -> TabFolder? { library.folder(id: id) }
+    func entries(in folder: TabFolder) -> [SpineEntry] { library.pinnedEntries(in: folder.spaceID, folder: folder.id) }
+    func tabs(in folder: TabFolder) -> [BrowserTab] { library.tabs(inFolder: folder.id) }
 
     // MARK: Lookups
 
@@ -132,6 +157,12 @@ final class BrowserStore {
     /// which waits in the Spine as it was. A tab another window shows moves here.
     func select(_ tabID: UUID) {
         guard let tab = tab(id: tabID) else { return }
+        if renamingTabID != tabID { endRenamingTab() }
+        // A bookmarklet runs on the page in front. It never takes a window.
+        if tab.isBookmarklet {
+            runBookmarklet(tab)
+            return
+        }
         if let pair = pair(containing: tabID) {
             if shownPairID == pair.id {
                 focusedPaneIndex = pair.tabIDs.firstIndex(of: tabID) ?? focusedPaneIndex
@@ -152,6 +183,8 @@ final class BrowserStore {
         library.touch(tabID)
         if let spaceID = tab.spaceID { lastTabBySpace[spaceID] = tabID }
         isSidebarOverlayOpen = false
+        // A pick from a folder's card puts the card away.
+        openFolderID = nil
         isAddressHidden = false
         library.windowBecameActive(id)
         library.scheduleSave()
@@ -160,10 +193,12 @@ final class BrowserStore {
     /// Puts a tab in one window of the Pair on screen. The tab it replaces steps out of the Pair
     /// and stays in the Spine. With no Pair on screen this is a plain select.
     func place(_ tabID: UUID, inPane index: Int) {
+        guard !isBookmarklet(tabID) else { return }
         guard let shown = shownPair, shown.tabIDs.indices.contains(index), let tab = tab(id: tabID) else {
             select(tabID)
             return
         }
+        if renamingTabID != tabID { endRenamingTab() }
         if shown.tabIDs[index] == tabID {
             focus(pane: index)
             return
@@ -271,6 +306,26 @@ final class BrowserStore {
             if let next = promotedTab(for: 0) { select(next.id) }
         }
         lastTabBySpace = lastTabBySpace.filter { tab(id: $0.value) != nil }
+        if let openFolderID, folder(id: openFolderID)?.spaceID != focusedPane.spaceID { self.openFolderID = nil }
+        if let renamingFolderID, folder(id: renamingFolderID) == nil { self.renamingFolderID = nil }
+        if let renamingTabID, tab(id: renamingTabID) == nil { self.renamingTabID = nil }
+    }
+
+    /// Sync matched a Space, folder or tab this device made to one already in iCloud. The window follows.
+    func remap(spaces: [UUID: UUID], tabs: [UUID: UUID], folders: [UUID: UUID] = [:]) {
+        guard !spaces.isEmpty || !tabs.isEmpty || !folders.isEmpty else { return }
+        if let open = openFolderID, let to = folders[open] { openFolderID = to }
+        if let renaming = renamingFolderID, let to = folders[renaming] { renamingFolderID = to }
+        let moved = panes.map { pane in
+            var pane = pane
+            pane.spaceID = spaces[pane.spaceID] ?? pane.spaceID
+            pane.tabID = pane.tabID.map { tabs[$0] ?? $0 }
+            return pane
+        }
+        if moved != panes { panes = moved }
+        lastTabBySpace = Dictionary(
+            lastTabBySpace.map { (spaces[$0.key] ?? $0.key, tabs[$0.value] ?? $0.value) }, uniquingKeysWith: { a, _ in a }
+        )
     }
 
     /// A tab moved to another space. The Pair keeps its tab, in the new space; a single page gives way.
@@ -291,9 +346,12 @@ final class BrowserStore {
     /// Changing space leaves the Pair on screen and picks up where that space was left, Pair and all.
     func switchSpace(to spaceID: UUID) {
         guard space(id: spaceID) != nil, focusedPane.spaceID != spaceID else { return }
+        openFolderID = nil
+        endRenaming()
+        endRenamingTab()
         shownTabIDs.forEach(library.touch)
         let remembered = lastTabBySpace[spaceID].flatMap(tab(id:))
-        let candidate = remembered ?? today(in: spaceID).first ?? pinned(in: spaceID).first
+        let candidate = remembered ?? today(in: spaceID).first ?? pinned(in: spaceID).first { !$0.isBookmarklet }
         if isPair {
             showSingle(nil, spaceID: spaceID)
         } else {
@@ -358,24 +416,47 @@ final class BrowserStore {
 
     /// A link handed over by another app. It gets a tab of its own, so the page you were on stays.
     /// A blank tab still waiting for an address takes it instead of being left behind empty.
+    ///
+    /// A rule that names a Space for the link takes the window there and opens it as a tab of that Space.
+    /// Only links from outside come through here, so nothing a person does inside the browser is rerouted.
     func openIncoming(_ url: URL) {
         freshPrompt?.cancel()
         freshPrompt = nil
         isCommandBarOpen = false
-        if let tab = focusedTab, currentURL(for: tab) == nil {
+        let waiting = focusedTab.map { currentURL(for: $0) == nil } ?? false
+        if let spaceID = library.space(forIncoming: url), !(waiting && spaceID == focusedPane.spaceID) {
+            routeIncoming(url, to: spaceID)
+        } else if let tab = focusedTab, currentURL(for: tab) == nil {
             open(url)
         } else {
             newTab(url: url)
         }
     }
 
+    /// Opens a link as a new tab in the Space a rule named, and shows it. The tab is made first and
+    /// remembered as that Space's tab, so switching there lands on it, not on whatever was open before.
+    /// A Pair on screen stays where it is, as it does for any new tab.
+    private func routeIncoming(_ url: URL, to spaceID: UUID) {
+        // A blank tab waiting for an address would otherwise take the link; leaving the Space, it goes.
+        let blank = focusedTab.flatMap { tab in
+            currentURL(for: tab) == nil && tab.tier == .today && pair(containing: tab.id) == nil ? tab : nil
+        }
+        let tab = library.insertTab(url: url, spaceID: spaceID)
+        lastTabBySpace[spaceID] = tab.id
+        switchSpace(to: spaceID)
+        select(tab.id)
+        if let blank { close(blank.id) }
+    }
+
     /// Loads typed input in the focused tab, or in a fresh tab when nothing is focused.
     func navigate(_ text: String) {
-        guard let url = NavigationInput.destination(for: text) else { return }
+        guard let url = settings.destination(for: text) else { return }
         open(url)
     }
 
     func open(_ url: URL) {
+        // A script address is never somewhere to go.
+        guard !Bookmarklet.isScript(url) else { return }
         if let tab = focusedTab {
             library.setURL(url, for: tab.id)
             engine.load(url, in: tab.id)
@@ -389,6 +470,7 @@ final class BrowserStore {
     /// Closing a tab in a Pair takes the Pair apart and leaves its partner on screen alone.
     /// Closing a tab on its own promotes the space's most recent tab.
     func close(_ tabID: UUID) {
+        if renamingTabID == tabID { endRenamingTab(keeping: false) }
         if let spaceID = tab(id: tabID)?.spaceID, lastTabBySpace[spaceID] == tabID { lastTabBySpace[spaceID] = nil }
         library.close(tabID)
     }
@@ -411,7 +493,7 @@ final class BrowserStore {
         let shown = library.shownTabIDs
         return (today(in: spaceID) + pinned(in: spaceID))
             .filter { tab in
-                guard !shown.contains(tab.id) else { return false }
+                guard !tab.isBookmarklet, !shown.contains(tab.id) else { return false }
                 guard let pair = pair(containing: tab.id) else { return true }
                 return !pair.tabIDs.contains(where: shown.contains)
             }
@@ -433,15 +515,17 @@ final class BrowserStore {
     }
 
     /// The tabs in the order the Spine lists them in this window's space: Essentials, Pinned, Today.
-    /// A Pair counts once, by the tab of it this window would show.
+    /// A Pair counts once, by the tab of it this window would show. A folder counts for the tabs
+    /// it shows while it's open, and for none while it's closed.
     var orderedTabIDs: [UUID] {
         let spaceID = focusedPane.spaceID
         let entries = spineEntries(in: spaceID)
         func ids(_ list: [SpineEntry]) -> [UUID] {
-            list.map { entry in
+            list.flatMap { entry -> [UUID] in
                 switch entry {
-                case .tab(let tab): tab.id
-                case .pair(let pair): pair.tabIDs[0]
+                case .tab(let tab): [tab.id]
+                case .pair(let pair): [pair.tabIDs[0]]
+                case .folder(let folder): folder.isOpen ? ids(self.entries(in: folder)) : []
                 }
             }
         }
@@ -457,7 +541,8 @@ final class BrowserStore {
 
     /// ⌃Tab and ⌃⇧Tab walk the Spine's order, wrapping at either end.
     func stepTab(by delta: Int) {
-        let ordered = orderedTabIDs
+        // Stepping lands on pages. A bookmarklet would run, not show, and leave the step stuck.
+        let ordered = orderedTabIDs.filter { !isBookmarklet($0) }
         guard !ordered.isEmpty else { return }
         let current = focusedPane.tabID.flatMap { id in
             ordered.firstIndex(of: id) ?? pair(containing: id).flatMap { ordered.firstIndex(of: $0.tabIDs[0]) }
@@ -511,6 +596,7 @@ final class BrowserStore {
     // MARK: The Spine
 
     func setSpine(_ state: SpineState) {
+        openFolderID = nil
         // The cover has no room for the Spine beside the page. Any width but Hidden means the
         // Sidebar slides in over it.
         guard hasRoomForSpine else {
@@ -568,7 +654,7 @@ final class BrowserStore {
     /// Pairs the tab on screen with another, which takes the given side. Without one, the space's
     /// most recent tab outside a Pair and off screen everywhere joins, or a fresh tab.
     func openPair(with tabID: UUID? = nil, onSide side: Int = 1) {
-        guard !isPair, let current = panes.first else { return }
+        guard !isPair, let current = panes.first, !(tabID.map(isBookmarklet) ?? false) else { return }
         let spaceID = current.spaceID
         let anchor = current.tabID ?? library.insertTab(url: nil, spaceID: spaceID).id
         let shown = library.shownTabIDs
@@ -576,7 +662,7 @@ final class BrowserStore {
         if let tabID, tabID != anchor, tab(id: tabID) != nil {
             companion = tabID
         } else if let other = (today(in: spaceID) + pinned(in: spaceID))
-            .filter({ $0.id != anchor && pair(containing: $0.id) == nil && !shown.contains($0.id) })
+            .filter({ $0.id != anchor && !$0.isBookmarklet && pair(containing: $0.id) == nil && !shown.contains($0.id) })
             .max(by: { $0.lastActiveAt < $1.lastActiveAt }) {
             companion = other.id
         } else {
@@ -633,7 +719,200 @@ final class BrowserStore {
         switch entry {
         case .tab(let tab): library.shelving.contains(tab.id)
         case .pair(let pair): pair.tabIDs.contains(where: library.shelving.contains)
+        case .folder: false
         }
+    }
+
+    // MARK: Folders
+
+    /// The strip is what the Spine shows, so a folder opens as a card beside it. In the Sidebar a
+    /// folder opens in place.
+    var showsStrip: Bool { hasRoomForSpine && (spineState == .spines || spineState == .rail) }
+
+    /// Tap a folder in the strip: its card comes out, or goes back. Another folder's card gives way.
+    func toggleFolderCard(_ folderID: UUID) {
+        if openFolderID == folderID {
+            closeFolderCard()
+        } else if folder(id: folderID) != nil {
+            endRenaming()
+            endRenamingTab()
+            openFolderID = folderID
+        }
+    }
+
+    func openFolderCard(_ folderID: UUID) {
+        guard folder(id: folderID) != nil, openFolderID != folderID else { return }
+        openFolderID = folderID
+    }
+
+    func closeFolderCard() {
+        guard openFolderID != nil else { return }
+        openFolderID = nil
+        endRenaming()
+        endRenamingTab()
+    }
+
+    /// Opens or closes a folder where it sits: in the Sidebar, or as a subfolder in a card.
+    func setFolder(_ folderID: UUID, open: Bool) {
+        library.updateFolder(folderID) { $0.isOpen = open }
+    }
+
+    /// A new folder, ready to be named. Given a tab, it takes the tab's place and files it.
+    func newFolder(holding tabID: UUID? = nil, in parentID: UUID? = nil) {
+        let held = tabID.flatMap(tab(id:))
+        let spaceID = folder(id: parentID)?.spaceID ?? held?.spaceID ?? focusedPane.spaceID
+        // Where the tab sat, when it's already in Pinned; after everything otherwise.
+        let parent = parentID ?? held.flatMap(library.home(of:))
+        let anchor = held.flatMap { $0.tier == .pinned && $0.spaceID == spaceID ? $0.id : nil }
+        let folder = library.addFolder(spaceID: spaceID, parentID: parent, beforeTabID: anchor)
+        if let tabID { library.file(tabID, in: folder.id) }
+        library.updateFolder(folder.id) { $0.isOpen = true }
+        if let parent { library.updateFolder(parent) { $0.isOpen = true } }
+        // In the strip there's nowhere to type a name, so the card comes out for it: the new
+        // folder's own at the top of Pinned, the one it sits in otherwise.
+        if showsStrip, !isSidebarOverlayOpen {
+            openFolderID = parent.flatMap { library.folderPath(ofFolder: $0).first } ?? folder.id
+        }
+        folderNameDraft = folder.name
+        renamingFolderID = folder.id
+    }
+
+    /// Names a folder in place. The folders above it open so its row is there to type in, and from
+    /// the strip its card comes out.
+    func beginRenaming(_ folderID: UUID) {
+        let path = library.folderPath(ofFolder: folderID)
+        guard let top = path.first else { return }
+        let inStrip = showsStrip && !isSidebarOverlayOpen
+        // The card always lists its own folder, so only the ones between need opening.
+        for id in path.dropLast().dropFirst(inStrip ? 1 : 0) { setFolder(id, open: true) }
+        if inStrip { openFolderID = top }
+        endRenaming()
+        folderNameDraft = folder(id: folderID)?.name ?? ""
+        renamingFolderID = folderID
+    }
+
+    /// Ends naming. What was typed is kept unless it's called off; a name left empty keeps the old one.
+    func endRenaming(keeping: Bool = true) {
+        guard let folderID = renamingFolderID else { return }
+        renamingFolderID = nil
+        if keeping { library.updateFolder(folderID) { $0.name = folderNameDraft } }
+    }
+
+    // MARK: Naming tabs
+
+    /// A tab can take a name of its own unless it shows as an icon alone, or has no page to name.
+    func canRename(_ tab: BrowserTab) -> Bool { tab.tier != .essential && tab.url != nil }
+
+    /// Names a tab in place. Folders above it open so its row is there to type in. From the strip
+    /// there's nowhere to type, so the tab's folder card is used if it's out, and otherwise the
+    /// Sidebar slides over the page with the row ready.
+    func beginRenamingTab(_ tabID: UUID) {
+        guard let tab = tab(id: tabID), canRename(tab) else { return }
+        endRenaming()
+        endRenamingTab()
+        let path = library.folderPath(of: tabID)
+        let cardIsOut = showsStrip && !isSidebarOverlayOpen && openFolderID != nil && openFolderID == path.first
+        // The card always lists its own folder, so only the ones inside it need opening.
+        for id in path.dropFirst(cardIsOut ? 1 : 0) { setFolder(id, open: true) }
+        if !cardIsOut, !(hasRoomForSpine && spineState == .sidebar) {
+            // The overlay and the card don't share the screen. Clearing the card first keeps its
+            // putting-away from ending the naming.
+            openFolderID = nil
+            isSidebarOverlayOpen = true
+        }
+        tabNameStart = tab.displayTitle
+        tabNameDraft = tab.displayTitle
+        renamingTabID = tabID
+    }
+
+    /// Ends naming a tab. What was typed is kept unless it's called off, or is what the field began
+    /// with. A name left empty clears the custom name, so the page's title shows again.
+    func endRenamingTab(keeping: Bool = true) {
+        guard let tabID = renamingTabID else { return }
+        renamingTabID = nil
+        guard keeping else { return }
+        let name = tabNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name == tabNameStart.trimmingCharacters(in: .whitespacesAndNewlines) { return }
+        library.setCustomTitle(name, for: tabID)
+    }
+
+    /// Deleting a folder keeps its tabs: they move up a level.
+    func deleteFolder(_ folderID: UUID) {
+        if let open = openFolderID, library.folderTree(under: folderID).contains(open) { openFolderID = nil }
+        if renamingFolderID == folderID { endRenaming(keeping: false) }
+        library.deleteFolder(folderID)
+    }
+
+    /// Files a tab in a folder, or takes it out to the top of Pinned with nil.
+    func file(_ tabID: UUID, in folderID: UUID?) {
+        guard let tab = tab(id: tabID) else { return }
+        let before = library.home(of: tab)
+        library.file(tabID, in: folderID)
+        if let folderID, before != folderID { folderArrivals[folderID, default: 0] += 1 }
+    }
+
+    /// Something dropped on a folder is filed there: a tab in flight moves in, a link becomes a
+    /// new Pinned tab inside. Nothing on screen changes.
+    func drop(_ url: URL?, inFolder folderID: UUID) {
+        let cargo = drag
+        endDrag()
+        guard let folder = folder(id: folderID) else { return }
+        landings += 1
+        if case let .tab(tabID) = cargo {
+            file(tabID, in: folderID)
+        } else if case let .folder(lineID) = cargo {
+            moveLine(lineID, to: .pinned(PinnedContainer(spaceID: folder.spaceID, folderID: folderID), before: nil))
+        } else if case let .pair(lineID) = cargo {
+            moveLine(lineID, to: .pinned(PinnedContainer(spaceID: folder.spaceID, folderID: folderID), before: nil))
+        } else if let url, let kept = library.keep(url, as: .pinned, spaceID: folder.spaceID) {
+            file(kept, in: folderID)
+        }
+    }
+
+    /// Moves a line of Pinned or an Essential to a place. A line that comes into a folder from
+    /// outside it makes the folder's mark nod. Naming in place ends first, so no field moves mid-word.
+    @discardableResult
+    func moveLine(_ lineID: UUID, to place: LinePlace) -> Bool {
+        endRenaming()
+        let from = library.lineContainer(of: lineID)?.container
+        guard library.moveLine(lineID, to: place) else { return false }
+        if case .pinned(let container, _) = place, let folderID = container.folderID, from != container {
+            folderArrivals[folderID, default: 0] += 1
+        }
+        return true
+    }
+
+    /// Something dropped between lines lands there. A tab, Pair or folder in flight moves; a link is
+    /// kept there as a new tab. Nothing on screen changes.
+    func drop(_ url: URL?, at place: LinePlace) {
+        let cargo = drag
+        endDrag()
+        var landed = false
+        switch cargo {
+        case .tab(let id), .folder(let id), .pair(let id):
+            landed = moveLine(id, to: place)
+        case .web, nil:
+            guard let url else { break }
+            let kept: UUID? = switch place {
+            case .essentials: library.keep(url, as: .essential, spaceID: focusedPane.spaceID)
+            case .pinned(let container, _): library.keep(url, as: .pinned, spaceID: container.spaceID)
+            }
+            guard let kept else { break }
+            moveLine(kept, to: place)
+            landed = true
+        }
+        if landed { landings += 1 }
+    }
+
+    /// The tab on screen that sits somewhere inside this folder, the focused one first.
+    func shownTab(in folderID: UUID) -> BrowserTab? {
+        let shown = [focusedPane.tabID].compactMap { $0 } + shownTabIDs
+        return shown.lazy.compactMap(self.tab(id:)).first { self.library.folderPath(of: $0.id).contains(folderID) }
+    }
+
+    /// The Spine line that stands for a tab: itself, or the outermost folder it's filed in.
+    func spineLine(for tabID: UUID) -> UUID {
+        library.folderPath(of: tabID).first ?? tabID
     }
 
     // MARK: Reader
@@ -689,6 +968,8 @@ final class BrowserStore {
     /// Peeks at a link. The card opens over the window across from the page it came from; the page
     /// you were reading stays in view and keeps focus.
     func openGlance(_ url: URL, from tabID: UUID?, origin: CGPoint?) {
+        // A Glance shows a page. A script address has none.
+        guard !Bookmarklet.isScript(url) else { return }
         if let old = glance { engine.releaseGlance(old.id) }
         isCommandBarOpen = false
         isSidebarOverlayOpen = false
@@ -757,14 +1038,14 @@ final class BrowserStore {
     /// A tab dropped on a Pair window joins the Pair there. Dropped on the window across, it swaps sides.
     func drop(tab tabID: UUID, onPane index: Int) {
         endDrag()
-        guard isPair, panes.indices.contains(index), tab(id: tabID) != nil else { return }
+        guard isPair, panes.indices.contains(index), tab(id: tabID) != nil, !isBookmarklet(tabID) else { return }
         place(tabID, inPane: index)
     }
 
     /// A tab dropped on one side of a single page opens a Pair with it on that side.
     func drop(tab tabID: UUID, onSide side: Int) {
         endDrag()
-        guard !isPair, focusedPane.tabID != tabID, tab(id: tabID) != nil else { return }
+        guard !isPair, focusedPane.tabID != tabID, tab(id: tabID) != nil, !isBookmarklet(tabID) else { return }
         openPair(with: tabID, onSide: side)
     }
 
@@ -781,7 +1062,14 @@ final class BrowserStore {
         let cargo = drag
         endDrag()
         if case let .tab(tabID) = cargo {
-            guard let tab = tab(id: tabID), tab.tier != tier else { return }
+            guard let tab = tab(id: tabID) else { return }
+            // Dropping on Pinned targets this window's Space, even when the tab came from another.
+            if tier == .pinned, tab.tier != .essential, tab.spaceID != focusedPane.spaceID {
+                move(tabID, toSpace: focusedPane.spaceID)
+            }
+            // A Pinned tab dropped on Pinned comes out of its folder, to the top.
+            if tier == .pinned, tab.tier == .pinned, library.home(of: tab) != nil { file(tabID, in: nil) }
+            guard tab.tier != tier else { return }
             setTier(tier, for: tabID)
         } else if let url {
             library.keep(url, as: tier, spaceID: focusedPane.spaceID)
@@ -840,7 +1128,7 @@ final class BrowserStore {
         var restored = state.panes.isEmpty ? [Pane(tabID: nil, spaceID: spaces[0].id)] : state.panes
         restored = restored.map { pane in
             var pane = pane
-            if let tabID = pane.tabID, !ids.contains(tabID) { pane.tabID = nil }
+            if let tabID = pane.tabID, !ids.contains(tabID) || isBookmarklet(tabID) { pane.tabID = nil }
             if space(id: pane.spaceID) == nil { pane.spaceID = spaces[0].id }
             return pane
         }

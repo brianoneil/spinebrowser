@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SpineSync
 import SwiftUI
 import WebKit
 
@@ -16,11 +17,18 @@ final class Library {
     private(set) var archive: [ArchivedTab] = []
     /// Two tabs that travel as one. Shared, so a Pair kept in one window waits in every Spine.
     private(set) var pairs: [TabPair] = []
+    /// Folders in Pinned, every Space's together. Shared, like the tabs they hold.
+    private(set) var folders: [TabFolder] = []
+    /// Rules that send links from other apps to a Space. Kept on this device; sync doesn't carry them.
+    private(set) var linkRules: [LinkRule] = []
+    /// Profiles beyond Main, each a set of cookies and site data a Space can use. Kept on this device.
+    private(set) var profiles: [Profile] = []
     /// Nil turns auto-archive off.
     private(set) var archiveAfterHours: Double? = 12
     private(set) var settings = BrowserSettings()
     var runtime: [UUID: TabRuntime] = [:]
-    /// Bumps when every web view is thrown away, so the hosts on screen build fresh ones.
+    /// Bumps when every web view is thrown away, or a shown tab's is rebuilt under another profile,
+    /// so the hosts on screen build fresh ones.
     private(set) var webGeneration = 0
     /// What a finger is carrying right now. Shared, so a tab carried across to another window
     /// still lights that window's drop zones.
@@ -57,6 +65,8 @@ final class Library {
     /// Chrome extensions and the WebKit controller that runs them. Its own list is observed.
     @ObservationIgnored private(set) lazy var extensions = ExtensionStore(library: self)
     let favicons = FaviconStore()
+    /// Pro sync through iCloud. Idle until it's switched on.
+    @ObservationIgnored private(set) lazy var sync = SyncService(library: self)
 
     init() {
         if let snapshot = Persistence.load() {
@@ -64,9 +74,13 @@ final class Library {
         } else {
             seed()
         }
+        #if DEBUG
+        if DebugFlags.seedsFolders, folders.isEmpty { seedDemoFolders() }
+        #endif
         sweepArchive()
         // Extensions start with the browser, not with the first page: their workers run either way.
         _ = extensions
+        engine.removeLeftoverStores()
     }
 
     // MARK: Lookups
@@ -84,16 +98,130 @@ final class Library {
     func pair(containing tabID: UUID) -> TabPair? { pairs.first { $0.tabIDs.contains(tabID) } }
 
     /// A space's Pinned and Today, with each Pair standing in once for its tabs, where its first tab sits.
+    /// Pinned is its top level only: a folder is one line, and `pinnedEntries` lists what it holds.
     func spineEntries(in spaceID: UUID) -> (pinned: [SpineEntry], today: [SpineEntry]) {
-        var seen = Set<UUID>()
-        func entries(_ list: [BrowserTab]) -> [SpineEntry] {
-            list.compactMap { tab in
-                guard let pair = pair(containing: tab.id) else { return .tab(tab) }
-                return seen.insert(pair.id).inserted ? .pair(pair) : nil
+        let anchors = pairAnchors(in: spaceID)
+        let today: [SpineEntry] = today(in: spaceID).compactMap { tab in
+            guard let pair = pair(containing: tab.id) else { return .tab(tab) }
+            return anchors[pair.id] == tab.id ? .pair(pair) : nil
+        }
+        return (pinnedEntries(in: spaceID, folder: nil, anchors: anchors), today)
+    }
+
+    /// The tab each Pair stands at in this space: the first of its tabs the Spine lists.
+    private func pairAnchors(in spaceID: UUID) -> [UUID: UUID] {
+        var anchors: [UUID: UUID] = [:]
+        for tab in tabs where tab.tier != .essential && tab.spaceID == spaceID {
+            guard let pair = pair(containing: tab.id), anchors[pair.id] == nil else { continue }
+            anchors[pair.id] = tab.id
+        }
+        return anchors
+    }
+
+    // MARK: Folder lookups
+
+    func folder(id: UUID?) -> TabFolder? { folders.first { $0.id == id } }
+
+    /// The folder a tab is filed in, if it still stands: Pinned tabs only, in the tab's own Space.
+    func home(of tab: BrowserTab) -> UUID? {
+        guard tab.tier == .pinned, let folder = folder(id: tab.folderID), folder.spaceID == tab.spaceID else { return nil }
+        return folder.id
+    }
+
+    /// The folder a folder sits in, if it still stands.
+    func parent(of folder: TabFolder) -> UUID? {
+        guard let parent = self.folder(id: folder.parentID), parent.spaceID == folder.spaceID,
+              parent.id != folder.id, !ancestors(of: parent).contains(folder.id) else { return nil }
+        return parent.id
+    }
+
+    /// The folders above this one, nearest first. Stops if the chain loops.
+    func ancestors(of folder: TabFolder) -> [UUID] {
+        var chain: [UUID] = []
+        var next = folder.parentID
+        while let id = next, id != folder.id, !chain.contains(id), let up = self.folder(id: id) {
+            chain.append(id)
+            next = up.parentID
+        }
+        return chain
+    }
+
+    /// The lines of a folder, or of the top of Pinned when `folderID` is nil. Tabs keep the order
+    /// they have in `tabs`; each folder sits above the tab it's anchored to, or after the tabs.
+    func pinnedEntries(in spaceID: UUID, folder folderID: UUID?) -> [SpineEntry] {
+        pinnedEntries(in: spaceID, folder: folderID, anchors: pairAnchors(in: spaceID))
+    }
+
+    private func pinnedEntries(in spaceID: UUID, folder folderID: UUID?, anchors: [UUID: UUID]) -> [SpineEntry] {
+        var waiting = folders.filter { $0.spaceID == spaceID && parent(of: $0) == folderID }
+        var lines: [SpineEntry] = []
+        for tab in pinned(in: spaceID) where home(of: tab) == folderID {
+            lines += waiting.filter { $0.beforeTabID == tab.id }.map(SpineEntry.folder)
+            waiting.removeAll { $0.beforeTabID == tab.id }
+            if let pair = pair(containing: tab.id) {
+                if anchors[pair.id] == tab.id { lines.append(.pair(pair)) }
+            } else {
+                lines.append(.tab(tab))
             }
         }
-        let pinned = entries(pinned(in: spaceID))
-        return (pinned, entries(today(in: spaceID)))
+        return lines + waiting.map(SpineEntry.folder)
+    }
+
+    /// Every folder inside this one, at any depth, and the folder itself.
+    func folderTree(under folderID: UUID) -> Set<UUID> {
+        var tree: Set<UUID> = [folderID]
+        var grew = true
+        while grew {
+            grew = false
+            for folder in folders where !tree.contains(folder.id) {
+                if let up = parent(of: folder), tree.contains(up) {
+                    tree.insert(folder.id)
+                    grew = true
+                }
+            }
+        }
+        return tree
+    }
+
+    /// The tabs a folder holds, its subfolders' included.
+    func tabs(inFolder folderID: UUID) -> [BrowserTab] {
+        let tree = folderTree(under: folderID)
+        return tabs.filter { home(of: $0).map(tree.contains) == true }
+    }
+
+    /// The folders a tab sits in, outermost first. Empty for a tab at the top of Pinned.
+    func folderPath(of tabID: UUID) -> [UUID] {
+        guard let tab = tab(id: tabID), let home = home(of: tab), let folder = folder(id: home) else { return [] }
+        var path = [home]
+        var current = folder
+        while let up = parent(of: current), let next = self.folder(id: up), !path.contains(up) {
+            path.append(up)
+            current = next
+        }
+        return path.reversed()
+    }
+
+    /// A folder and the folders it sits in, outermost first.
+    func folderPath(ofFolder folderID: UUID) -> [UUID] {
+        guard let folder = folder(id: folderID) else { return [] }
+        var path = [folderID]
+        var current = folder
+        while let up = parent(of: current), let next = self.folder(id: up), !path.contains(up) {
+            path.append(up)
+            current = next
+        }
+        return path.reversed()
+    }
+
+    /// A Space's folders in the order the Spine lists them, each with how deep it sits.
+    func folderList(in spaceID: UUID) -> [(folder: TabFolder, depth: Int)] {
+        func walk(_ parentID: UUID?, depth: Int) -> [(TabFolder, Int)] {
+            pinnedEntries(in: spaceID, folder: parentID).flatMap { entry -> [(TabFolder, Int)] in
+                guard case .folder(let folder) = entry else { return [] }
+                return [(folder, depth)] + walk(folder.id, depth: depth + 1)
+            }
+        }
+        return walk(nil, depth: 0)
     }
 
     /// Every tab on screen in any window, and in windows that are closed for now but will come back.
@@ -202,6 +330,8 @@ final class Library {
     /// A new Today tab, most recent first.
     @discardableResult
     func insertTab(url: URL?, title: String = "", spaceID: UUID) -> BrowserTab {
+        // Today holds pages. A script address opens as a blank tab, never as a bookmarklet.
+        let url = Bookmarklet.isScript(url) ? nil : url
         let tab = BrowserTab(url: url, title: title, tier: .today, spaceID: spaceID)
         tabs.insert(tab, at: tabs.firstIndex { $0.tier == .today } ?? tabs.count)
         if url != nil { expectsVisit.insert(tab.id) }
@@ -211,7 +341,7 @@ final class Library {
     }
 
     func setURL(_ url: URL, for tabID: UUID) {
-        guard let i = tabs.firstIndex(where: { $0.id == tabID }), tabs[i].url == nil else { return }
+        guard let i = tabs.firstIndex(where: { $0.id == tabID }), tabs[i].url == nil, !Bookmarklet.isScript(url) else { return }
         tabs[i].url = url
         expectsVisit.insert(tabID)
         scheduleSave()
@@ -223,10 +353,21 @@ final class Library {
         scheduleSave()
     }
 
+    /// Gives a tab a name of its own, which the page's title never replaces. Nil or empty clears it.
+    func setCustomTitle(_ name: String?, for tabID: UUID) {
+        guard let i = tabs.firstIndex(where: { $0.id == tabID }) else { return }
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let next = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        guard tabs[i].customTitle != next else { return }
+        tabs[i].customTitle = next
+        scheduleSave()
+    }
+
     /// Closing a tab in a Pair takes the Pair apart; a window showing it keeps the partner alone.
     func close(_ tabID: UUID) {
         guard let tab = tab(id: tabID) else { return }
-        if let url = tab.url {
+        // A bookmarklet isn't a page, so ⇧⌘T has nothing to reopen.
+        if let url = tab.url, !tab.isBookmarklet {
             recentlyClosed.append(ArchivedTab(url: url, title: tab.displayTitle, spaceID: tab.spaceID, tileHex: tab.tileHex))
             if recentlyClosed.count > 20 { recentlyClosed.removeFirst() }
         }
@@ -234,6 +375,7 @@ final class Library {
         engine.discard(tabID)
         runtime[tabID] = nil
         forgetReader(tabID)
+        tabLeaves(tabID)
         tabs.removeAll { $0.id == tabID }
         extensions.tabClosed(tabID)
         reconcileWindows()
@@ -311,8 +453,16 @@ final class Library {
 
     func setTier(_ tier: TabTier, for tabID: UUID, spaceID fallbackSpace: UUID) {
         guard let i = tabs.firstIndex(where: { $0.id == tabID }) else { return }
+        // A bookmarklet can't live in Today: there's no page for it to be.
+        if tier == .today, tabs[i].isBookmarklet { return }
+        // Essentials use Main, so a tab crossing that line can change profile.
+        let before = profilesByTab()
+        defer { rebuildPages(changedSince: before) }
+        tabLeaves(tabID)
         var tab = tabs.remove(at: i)
         tab.tier = tier
+        // A change of tier starts at the top: out of any folder.
+        tab.folderID = nil
         tab.lastActiveAt = .now
         switch tier {
         case .essential:
@@ -334,6 +484,11 @@ final class Library {
 
     func move(_ tabID: UUID, toSpace spaceID: UUID) {
         guard let i = tabs.firstIndex(where: { $0.id == tabID }), tabs[i].tier != .essential else { return }
+        let before = profilesByTab()
+        defer { rebuildPages(changedSince: before) }
+        // Folders belong to a Space, so the tab arrives at the top of Pinned.
+        tabLeaves(tabID)
+        tabs[i].folderID = nil
         tabs[i].spaceID = spaceID
         liveWindows.forEach { $0.tabMoved(tabID, to: spaceID) }
         scheduleSave()
@@ -374,23 +529,277 @@ final class Library {
             window.switchSpace(to: fallback)
         }
         tabs.filter { $0.spaceID == spaceID }.forEach(shelve)
+        folders.removeAll { $0.spaceID == spaceID }
+        linkRules.removeAll { $0.spaceID == spaceID }
         spaces.remove(at: index)
         reconcileWindows()
         scheduleSave()
     }
 
     /// Something kept on Essentials or Pinned from a link. It won't load until it's opened,
-    /// so the site is asked for its icon now.
-    func keep(_ url: URL, as tier: TabTier, spaceID: UUID) {
-        guard ["http", "https"].contains(url.scheme?.lowercased()), let host = url.host() else { return }
+    /// so the site is asked for its icon now. A `javascript:` address is kept as a bookmarklet,
+    /// in Essentials or Pinned only, and has no site to ask.
+    @discardableResult
+    func keep(_ url: URL, as tier: TabTier, spaceID: UUID, title: String = "") -> UUID? {
+        let isScript = Bookmarklet.isScript(url)
+        if isScript {
+            guard tier != .today, Bookmarklet.script(from: url) != nil else { return nil }
+        } else {
+            guard ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil else { return nil }
+        }
         let keptSpace = tier == .essential ? nil : spaceID
-        guard !tabs.contains(where: { $0.tier == tier && $0.spaceID == keptSpace && $0.url == url }) else { return }
-        let tab = BrowserTab(url: url, title: "", tier: .today, spaceID: spaceID)
+        if let kept = tabs.first(where: { $0.tier == tier && $0.spaceID == keptSpace && $0.url == url }) { return kept.id }
+        let tab = BrowserTab(url: url, title: title, tier: .today, spaceID: spaceID)
         tabs.append(tab)
         setTier(tier, for: tab.id, spaceID: spaceID)
+        guard !isScript, let host = url.host() else { return tab.id }
         let root = URL(string: "https://\(host)")
         let candidates = ["/apple-touch-icon.png", "/favicon.ico"].compactMap { URL(string: $0, relativeTo: root)?.absoluteURL }
         favicons.fetch(pageHost: host, aliases: [], candidates: candidates)
+        return tab.id
+    }
+
+    /// A tab brought in from another browser, kept even when the tier already holds its address:
+    /// the import decides what counts as a duplicate. It takes its name and the page's last title.
+    @discardableResult
+    func keepImported(_ url: URL, as tier: TabTier, spaceID: UUID, title: String, customTitle: String?) -> UUID? {
+        guard tier != .today else { return nil }
+        if Bookmarklet.isScript(url) {
+            guard Bookmarklet.script(from: url) != nil else { return nil }
+        } else {
+            guard ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil else { return nil }
+        }
+        var tab = BrowserTab(url: url, title: title, tier: .today, spaceID: spaceID)
+        let name = customTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+        tab.customTitle = (name?.isEmpty ?? true) ? nil : name
+        tabs.append(tab)
+        setTier(tier, for: tab.id, spaceID: spaceID)
+        if !tab.isBookmarklet, let host = url.host() {
+            let root = URL(string: "https://\(host)")
+            let candidates = ["/apple-touch-icon.png", "/favicon.ico"].compactMap { URL(string: $0, relativeTo: root)?.absoluteURL }
+            favicons.fetch(pageHost: host, aliases: [], candidates: candidates)
+        }
+        return tab.id
+    }
+
+    // MARK: Link rules
+
+    /// A new rule at the end of the list. Nil for empty text, a Space that isn't there, or text a rule
+    /// already holds: that rule would win, so the new one could never fire.
+    @discardableResult
+    func addLinkRule(match: String, spaceID: UUID) -> LinkRule? {
+        let text = LinkRouting.cleaned(match)
+        guard !text.isEmpty, space(id: spaceID) != nil,
+              !linkRules.contains(where: { $0.match.caseInsensitiveCompare(text) == .orderedSame }) else { return nil }
+        let rule = LinkRule(match: text, spaceID: spaceID)
+        linkRules.append(rule)
+        scheduleSave()
+        return rule
+    }
+
+    func removeLinkRule(_ ruleID: UUID) {
+        guard linkRules.contains(where: { $0.id == ruleID }) else { return }
+        linkRules.removeAll { $0.id == ruleID }
+        scheduleSave()
+    }
+
+    /// Changes a rule in place. Text that comes out empty, or that another rule holds, leaves it as it was.
+    func updateLinkRule(_ ruleID: UUID, _ change: (inout LinkRule) -> Void) {
+        guard let i = linkRules.firstIndex(where: { $0.id == ruleID }) else { return }
+        var next = linkRules[i]
+        change(&next)
+        next.match = LinkRouting.cleaned(next.match)
+        guard !next.match.isEmpty, space(id: next.spaceID) != nil,
+              !linkRules.contains(where: { $0.id != ruleID && $0.match.caseInsensitiveCompare(next.match) == .orderedSame }),
+              next != linkRules[i] else { return }
+        linkRules[i] = next
+        scheduleSave()
+    }
+
+    /// Drops rules whose Space is gone.
+    private func tidyLinkRules() {
+        let spaceIDs = Set(spaces.map(\.id))
+        let next = linkRules.filter { spaceIDs.contains($0.spaceID) }
+        if next != linkRules { linkRules = next }
+    }
+
+    // MARK: Folders
+
+    /// A new folder in a Space's Pinned: inside `parentID`, above `beforeTabID`, or after everything.
+    @discardableResult
+    func addFolder(name: String = TabFolder.untitled, spaceID: UUID, parentID: UUID? = nil, beforeTabID: UUID? = nil) -> TabFolder {
+        let parent = folder(id: parentID).flatMap { $0.spaceID == spaceID ? $0.id : nil }
+        let folder = TabFolder(name: name, spaceID: spaceID, parentID: parent, beforeTabID: beforeTabID)
+        folders.append(folder)
+        scheduleSave()
+        return folder
+    }
+
+    func updateFolder(_ folderID: UUID, _ change: (inout TabFolder) -> Void) {
+        guard let i = folders.firstIndex(where: { $0.id == folderID }) else { return }
+        var next = folders[i]
+        change(&next)
+        next.name = next.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if next.name.isEmpty { next.name = folders[i].name }
+        guard next != folders[i] else { return }
+        folders[i] = next
+        scheduleSave()
+    }
+
+    /// Files a tab in a folder, after the tabs already there. Nil takes it out to the top of Pinned.
+    /// A tab that isn't Pinned yet is pinned on the way in.
+    func file(_ tabID: UUID, in folderID: UUID?) {
+        let target = folder(id: folderID)
+        guard folderID == nil || target != nil, let tab = tab(id: tabID) else { return }
+        let spaceID = target?.spaceID ?? tab.spaceID
+        guard let spaceID else { return }
+        if tab.tier != .pinned || tab.spaceID != spaceID {
+            if tab.tier != .essential, tab.spaceID != spaceID { move(tabID, toSpace: spaceID) }
+            setTier(.pinned, for: tabID, spaceID: spaceID)
+        }
+        guard let moving = self.tab(id: tabID), home(of: moving) != target?.id else { return }
+        tabLeaves(tabID)
+        guard let from = tabs.firstIndex(where: { $0.id == tabID }) else { return }
+        var filed = tabs.remove(at: from)
+        filed.folderID = target?.id
+        // After the last tab already there, so it lands at the foot of the folder.
+        let last = tabs.lastIndex { $0.tier == .pinned && $0.spaceID == spaceID && home(of: $0) == target?.id }
+        tabs.insert(filed, at: last.map { $0 + 1 } ?? min(from, tabs.count))
+        scheduleSave()
+    }
+
+    /// Moves a folder into another, or out to the top of Pinned. A folder can't go inside itself.
+    func moveFolder(_ folderID: UUID, into parentID: UUID?) {
+        guard let moving = folder(id: folderID) else { return }
+        if let parentID {
+            guard let parent = folder(id: parentID), parent.spaceID == moving.spaceID,
+                  !folderTree(under: folderID).contains(parentID) else { return }
+        }
+        updateFolder(folderID) { folder in
+            folder.parentID = parentID
+            folder.beforeTabID = nil
+        }
+    }
+
+    /// Moves a line of Pinned (a tab, a Pair or a folder) or an Essential to a place. Reorder.swift
+    /// holds the rules it keeps. False when the move isn't allowed or changes nothing.
+    @discardableResult
+    func moveLine(_ lineID: UUID, to place: LinePlace) -> Bool {
+        guard let request = reorder(for: lineID, to: place),
+              let result = request.reorder.moving(request.line, to: place) else { return false }
+        let spaceBefore = Dictionary(tabs.map { ($0.id, $0.spaceID) }, uniquingKeysWith: { a, _ in a })
+        tabs = result.tabs
+        folders = result.folders
+        for tab in tabs {
+            guard let before = spaceBefore[tab.id] ?? nil, let after = tab.spaceID, before != after else { continue }
+            liveWindows.forEach { $0.tabMoved(tab.id, to: after) }
+        }
+        #if DEBUG
+        checkReorder(result.lines)
+        #endif
+        scheduleSave()
+        return true
+    }
+
+    /// Deleting a folder keeps what it held: its tabs and folders move up a level, to where it sat.
+    func deleteFolder(_ folderID: UUID) {
+        guard let folder = folder(id: folderID) else { return }
+        let up = parent(of: folder)
+        let held = tabs.filter { home(of: $0) == folderID }
+        for i in folders.indices where folders[i].parentID == folderID {
+            folders[i].parentID = up
+            // It keeps its place among the tabs it travelled with, or takes the folder's own.
+            if folders[i].beforeTabID == nil { folders[i].beforeTabID = folder.beforeTabID }
+        }
+        folders.removeAll { $0.id == folderID }
+        if !held.isEmpty {
+            let ids = Set(held.map(\.id))
+            tabs.removeAll { ids.contains($0.id) }
+            let moved = held.map { tab in
+                var tab = tab
+                tab.folderID = up
+                return tab
+            }
+            tabs.insert(contentsOf: moved, at: landing(for: folder, in: up))
+        }
+        scheduleSave()
+    }
+
+    #if DEBUG
+    /// Test-only: a nested folder in the first Space, to look at without building one by hand.
+    private func seedDemoFolders() {
+        guard let space = spaces.first else { return }
+        let treks = addFolder(name: "Treks", spaceID: space.id)
+        func add(_ title: String, _ address: String, tile: UInt32, to folder: TabFolder) {
+            let tab = BrowserTab(url: URL(string: address), title: title, tier: .pinned, spaceID: space.id, tileHex: tile)
+            tabs.insert(tab, at: (tabs.lastIndex { $0.tier == .pinned }).map { $0 + 1 } ?? 0)
+            file(tab.id, in: folder.id)
+        }
+        let next = addFolder(name: "Trek - 2026", spaceID: space.id, parentID: treks.id)
+        add("Cotopaxi and Chimborazo", "https://www.ecuadorecoadventures.com", tile: 0x2F5D4A, to: next)
+        add("Six days, two climbers", "https://www.wetravel.com", tile: 0x1A73E8, to: next)
+        let last = addFolder(name: "Trek - 2025", spaceID: space.id, parentID: treks.id)
+        add("Trentino — Bus stops", "https://www.trentinotrasporti.it", tile: 0x2E6B8F, to: last)
+        add("Bookatrekking — Dashboard", "https://my.bookatrekking.com", tile: 0xE8582C, to: last)
+        add("Alta Via 2 — Hut to hut", "https://travelingmel.com", tile: 0x6A8F3A, to: last)
+        add("Basecamp Dolomites", "https://www.basecampdolomites.com", tile: 0x8C5A3C, to: last)
+        addFolder(name: "Trek - 2024", spaceID: space.id, parentID: treks.id)
+        let future = addFolder(name: "Future treks", spaceID: space.id, parentID: treks.id)
+        add("Rainbow Mountain", "https://www.flashpackerconnect.com", tile: 0xB0812B, to: future)
+        add("Mountains of the Moon", "https://worldexpeditions.com", tile: 0x5B4A8B, to: future)
+        let camping = addFolder(name: "Camping", spaceID: space.id)
+        add("Cosby Campground", "https://www.recreation.gov", tile: 0x446630, to: camping)
+        add("Free campsites", "https://freecampsites.net", tile: 0x765412, to: camping)
+        updateFolder(last.id) { $0.isOpen = true }
+    }
+    #endif
+
+    /// Where a deleted folder's tabs go in `tabs`: where the folder sat, or after the tabs beside it.
+    private func landing(for folder: TabFolder, in container: UUID?) -> Int {
+        if let anchor = folder.beforeTabID, let index = tabs.firstIndex(where: { $0.id == anchor }) { return index }
+        let beside = tabs.lastIndex { $0.tier == .pinned && $0.spaceID == folder.spaceID && home(of: $0) == container }
+        if let beside { return beside + 1 }
+        if let pinned = tabs.lastIndex(where: { $0.tier == .pinned }) { return pinned + 1 }
+        if let essential = tabs.lastIndex(where: { $0.tier == .essential }) { return essential + 1 }
+        return 0
+    }
+
+    /// A tab is about to leave its place. A folder sitting above it moves to the next tab down,
+    /// so it stays where it was.
+    private func tabLeaves(_ tabID: UUID) {
+        guard folders.contains(where: { $0.beforeTabID == tabID }), let tab = tab(id: tabID),
+              let spaceID = tab.spaceID else { return }
+        let container = home(of: tab)
+        let beside = pinned(in: spaceID).filter { home(of: $0) == container }
+        let anchors = pairAnchors(in: spaceID)
+        // A folder belongs above the next Spine line, not between a Pair's two tabs. Skip a
+        // partner whose Pair already stands at an earlier tab in this container.
+        let next = beside.firstIndex { $0.id == tabID }.flatMap { index in
+            beside.dropFirst(index + 1).first { candidate in
+                guard let pair = pair(containing: candidate.id) else { return true }
+                return anchors[pair.id] == candidate.id
+            }?.id
+        }
+        for i in folders.indices where folders[i].beforeTabID == tabID { folders[i].beforeTabID = next }
+    }
+
+    /// Drops what no longer stands: folders of a Space that's gone, parents that loop or left,
+    /// and tabs filed in a folder that isn't there.
+    private func tidyFolders() {
+        let spaceIDs = Set(spaces.map(\.id))
+        var next = folders.filter { spaceIDs.contains($0.spaceID) }
+        let known = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let tabIDs = Set(tabs.map(\.id))
+        for i in next.indices {
+            if let up = next[i].parentID, known[up]?.spaceID != next[i].spaceID || parent(of: next[i]) == nil {
+                next[i].parentID = nil
+            }
+            if let anchor = next[i].beforeTabID, !tabIDs.contains(anchor) { next[i].beforeTabID = nil }
+        }
+        if next != folders { folders = next }
+        for i in tabs.indices where tabs[i].folderID != nil && home(of: tabs[i]) == nil {
+            tabs[i].folderID = nil
+        }
     }
 
     // MARK: Pairs
@@ -521,8 +930,9 @@ final class Library {
         engine.discard(tab.id)
         runtime[tab.id] = nil
         forgetReader(tab.id)
+        tabLeaves(tab.id)
         tabs.removeAll { $0.id == tab.id }
-        guard let url = tab.url else { return }
+        guard let url = tab.url, !tab.isBookmarklet else { return }
         archive.insert(
             ArchivedTab(url: url, title: tab.displayTitle, spaceID: tab.spaceID, tileHex: tab.tileHex),
             at: 0
@@ -532,6 +942,13 @@ final class Library {
     /// The last tab closed, taken back so a window can reopen it.
     func takeRecentlyClosed() -> ArchivedTab? {
         recentlyClosed.popLast()
+    }
+
+    /// Shelves tabs brought in from another browser's archive, each at its own date, newest first.
+    func takeInArchive(_ items: [ArchivedTab]) {
+        guard !items.isEmpty else { return }
+        archive = (archive + items).sorted { $0.archivedAt > $1.archivedAt }
+        scheduleSave()
     }
 
     /// Takes an item off the shelf. The window restoring it opens it as a tab.
@@ -548,6 +965,75 @@ final class Library {
         let shown = shownTabIDs
         let idle = tabs.filter { !shown.contains($0.id) && now.timeIntervalSince($0.lastActiveAt) > 30 * 60 }
         idle.forEach { engine.park($0.id) }
+    }
+
+    // MARK: Profiles
+
+    /// A new profile, with no cookies or site data yet. Its data store is made on first use.
+    @discardableResult
+    func addProfile(name: String) -> Profile {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let profile = Profile(name: trimmed.isEmpty ? Profile.untitled : trimmed)
+        profiles.append(profile)
+        scheduleSave()
+        return profile
+    }
+
+    /// An empty name keeps the old one. Main has no record, so it can't be renamed.
+    func renameProfile(_ profileID: UUID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let i = profiles.firstIndex(where: { $0.id == profileID }),
+              profiles[i].name != trimmed else { return }
+        profiles[i].name = trimmed
+        scheduleSave()
+    }
+
+    /// Its Spaces go back to Main, their tabs start over there, and its website data is removed.
+    func deleteProfile(_ profileID: UUID) {
+        guard profiles.contains(where: { $0.id == profileID }) else { return }
+        let before = profilesByTab()
+        for i in spaces.indices where spaces[i].profileID == profileID { spaces[i].profileID = nil }
+        profiles.removeAll { $0.id == profileID }
+        rebuildPages(changedSince: before)
+        // A page a sign-in window opened keeps its opener's profile, whatever its tab's is.
+        let leftovers = engine.releasePages(of: profileID)
+        leftovers.forEach(dropPageState)
+        if !shownTabIDs.isDisjoint(with: leftovers) { webGeneration += 1 }
+        engine.removeData(of: profileID)
+        scheduleSave()
+    }
+
+    /// Changing a Space's profile rebuilds its tabs' pages under the new one: they reload where
+    /// they were, and their back history starts over. Nil is Main.
+    func setProfile(_ profileID: UUID?, forSpace spaceID: UUID) {
+        guard let i = spaces.firstIndex(where: { $0.id == spaceID }), spaces[i].profileID != profileID,
+              profileID.map({ id in profiles.contains { $0.id == id } }) ?? true else { return }
+        let before = profilesByTab()
+        spaces[i].profileID = profileID
+        rebuildPages(changedSince: before)
+        scheduleSave()
+    }
+
+    /// Every tab's profile, to compare with after a change.
+    private func profilesByTab() -> [UUID: UUID?] {
+        Dictionary(tabs.map { ($0.id, profileID(for: $0)) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Tabs whose profile changed since `before` lose their page; it's made again under the new
+    /// profile at the address it had. Only those tabs: a sign-in window kept on its opener's
+    /// profile stays put until its own tab moves.
+    private func rebuildPages(changedSince before: [UUID: UUID?]) {
+        let moved = tabs.filter { tab in before[tab.id].map { $0 != profileID(for: tab) } ?? false }.map(\.id)
+        let rebuilt = moved.filter { engine.rebuildPage($0) }
+        guard !rebuilt.isEmpty else { return }
+        rebuilt.forEach(dropPageState)
+        if !shownTabIDs.isDisjoint(with: rebuilt) { webGeneration += 1 }
+    }
+
+    /// What belonged to a page that's gone: its loading state and its Reader.
+    private func dropPageState(_ tabID: UUID) {
+        runtime[tabID] = nil
+        forgetReader(tabID)
     }
 
     // MARK: Settings
@@ -683,6 +1169,7 @@ final class Library {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled, let self else { return }
             Persistence.save(self.snapshot())
+            self.sync.localChanged()
         }
     }
 
@@ -691,6 +1178,14 @@ final class Library {
         Persistence.save(snapshot())
         historySaveTask?.cancel()
         HistoryPersistence.save(history)
+        sync.localChanged()
+    }
+
+    /// Pages brought in from another browser's history. History keeps the most recent up to its cap.
+    func takeInHistory(_ visits: [Visit]) {
+        guard !visits.isEmpty else { return }
+        history.takeIn(visits)
+        scheduleHistorySave()
     }
 
     private func scheduleHistorySave() {
@@ -699,6 +1194,7 @@ final class Library {
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, let self else { return }
             HistoryPersistence.save(self.history)
+            self.sync.localChanged()
         }
     }
 
@@ -720,13 +1216,14 @@ final class Library {
             focusedPaneIndex: primary.focusedPaneIndex, spineState: primary.spineState,
             archiveAfterHours: archiveAfterHours, lastTabBySpace: primary.lastTabBySpace,
             settings: settings, pairs: pairs, shownPairID: primary.shownPairID,
-            windows: savedWindows
+            windows: savedWindows, folders: folders, linkRules: linkRules, profiles: profiles
         )
     }
 
     /// Drops Pairs whose tabs are gone or claimed twice.
     private func validPairs(_ saved: [TabPair]) -> [TabPair] {
-        let ids = Set(tabs.map(\.id))
+        // A bookmarklet is never half of a Pair.
+        let ids = Set(tabs.filter { !$0.isBookmarklet }.map(\.id))
         var claimed = Set<UUID>()
         return saved.filter { pair in
             guard pair.tabIDs.count == 2, pair.tabIDs[0] != pair.tabIDs[1],
@@ -743,6 +1240,11 @@ final class Library {
         archiveAfterHours = snapshot.archiveAfterHours
         settings = snapshot.settings ?? BrowserSettings()
         pairs = validPairs(snapshot.pairs ?? [])
+        folders = snapshot.folders ?? []
+        tidyFolders()
+        linkRules = snapshot.linkRules ?? []
+        tidyLinkRules()
+        profiles = snapshot.profiles ?? []
         savedWindows = snapshot.windows ?? [:]
         if savedWindows.isEmpty {
             unclaimedWindow = WindowSnapshot(
@@ -784,11 +1286,166 @@ final class Library {
         ]
         archive = []
         pairs = []
+        folders = []
+        linkRules = []
         savedWindows = [:]
         unclaimedWindow = WindowSnapshot(
             panes: [Pane(tabID: kinfolk.id, spaceID: personal.id)], focusedPaneIndex: 0, spineState: .sidebar,
             lastTabBySpace: [personal.id: kinfolk.id], shownPairID: nil
         )
+    }
+}
+
+// MARK: - Sync
+
+extension Library {
+    /// Takes what sync merged: Spaces, Pinned folders, Essentials, Pinned and history as every device
+    /// now has them. Today tabs are this device's own and stay, unless their Space went.
+    func adoptSynced(spaces synced: [SyncedSpace], folders syncedFolders: [SyncedFolder], tabs syncedTabs: [SyncedTab],
+                     visits: [SyncedVisit], change: SyncChange) {
+        let before = profilesByTab()
+        defer { rebuildPages(changedSince: before) }
+        // Profiles stay on this device, so each Space keeps its own across the rebuild, under
+        // its new id if sync matched it to one already in iCloud.
+        var keptProfiles = Dictionary(spaces.map { ($0.id, $0.profileID) }, uniquingKeysWith: { a, _ in a })
+        for (old, new) in change.remappedSpaces {
+            if let kept = keptProfiles[old] { keptProfiles.updateValue(kept, forKey: new) }
+        }
+        followRemaps(spaces: change.remappedSpaces, tabs: change.remappedTabs, folders: change.remappedFolders)
+
+        // A Space list can't go empty; a device always keeps one.
+        if !synced.isEmpty {
+            let next = synced.map {
+                Space(id: $0.id, name: $0.name, emoji: $0.emoji, binding: SpaceBinding(rawValue: $0.binding) ?? .graphite,
+                      profileID: keptProfiles[$0.id] ?? nil)
+            }
+            if next != spaces { spaces = next }
+        }
+        let spaceIDs = Set(spaces.map(\.id))
+
+        let existing = Dictionary(tabs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let kept: [BrowserTab] = syncedTabs.compactMap { synced in
+            if synced.tier == .pinned, synced.spaceID.map(spaceIDs.contains) != true { return nil }
+            var tab = existing[synced.id] ?? BrowserTab(id: synced.id, url: synced.url, title: synced.title, tier: .today, spaceID: nil)
+            tab.url = synced.url
+            tab.tier = synced.tier == .essential ? .essential : .pinned
+            tab.spaceID = synced.tier == .essential ? nil : synced.spaceID
+            // The page's own title, once it has loaded here, beats the one it was kept with.
+            if tab.title.isEmpty { tab.title = synced.title }
+            // A name of the person's own travels with the tab, and so does clearing it.
+            tab.customTitle = synced.customTitle
+            tab.folderID = synced.tier == .pinned ? synced.folderID : nil
+            tab.tileHex = synced.tileHex ?? tab.tileHex
+            tab.glyph = synced.glyph ?? tab.glyph
+            return tab
+        }
+        let keptIDs = Set(kept.map(\.id))
+        let gone = tabs.filter { $0.tier != .today && !keptIDs.contains($0.id) }
+        let next = kept.filter { $0.tier == .essential } + kept.filter { $0.tier == .pinned }
+            + tabs.filter { $0.tier == .today && !keptIDs.contains($0.id) }
+        if next != tabs { tabs = next }
+        for tab in gone {
+            pairs.removeAll { $0.tabIDs.contains(tab.id) }
+            engine.discard(tab.id)
+            runtime[tab.id] = nil
+            forgetReader(tab.id)
+            extensions.tabClosed(tab.id)
+        }
+        for tab in kept where existing[tab.id] == nil { extensions.tabOpened(tab.id) }
+
+        // A Space deleted elsewhere: windows in it step to the first, and its Today tabs shelve,
+        // as they would had it been deleted here.
+        if let fallback = spaces.first?.id {
+            for window in liveWindows where window.panes.contains(where: { !spaceIDs.contains($0.spaceID) }) {
+                window.switchSpace(to: fallback)
+            }
+            tabs.filter { $0.tier == .today && $0.spaceID.map { !spaceIDs.contains($0) } == true }.forEach(shelve)
+        }
+
+        // Folders as every device has them; open or shut in the Sidebar stays this device's habit.
+        // Sync settles deletes and loops. A tab or folder can still point at a folder or tab that
+        // comes in a later batch, so references aren't cleared here: the Spine reads around one
+        // that doesn't stand, listing the tab at the top and the folder after the tabs.
+        let wasOpen = Set(folders.filter(\.isOpen).map(\.id))
+        let nextFolders = syncedFolders.map {
+            TabFolder(id: $0.id, name: $0.name.isEmpty ? TabFolder.untitled : $0.name, spaceID: $0.spaceID,
+                      parentID: $0.parentID, beforeTabID: $0.beforeTabID, isOpen: wasOpen.contains($0.id))
+        }
+        if nextFolders != folders { folders = nextFolders }
+        // Rules stay here, but one whose Space went elsewhere goes with it.
+        tidyLinkRules()
+
+        let merged = visits.map {
+            Visit(url: $0.url, title: $0.title, spaceID: $0.spaceID, visitCount: $0.visitCount,
+                  firstVisitedAt: $0.firstVisitedAt, lastVisitedAt: $0.lastVisitedAt, recentVisits: $0.recentVisits)
+        }
+        if merged != history.visits {
+            history.replace(with: merged)
+            scheduleHistorySave()
+        }
+        reconcileWindows()
+        scheduleSave()
+    }
+
+    /// Sync matched Spaces, folders and tabs this device made before it first synced to ones already
+    /// in iCloud. Everything that pointed at the old ids points at the new ones.
+    private func followRemaps(spaces spaceMap: [UUID: UUID], tabs tabMap: [UUID: UUID], folders folderMap: [UUID: UUID]) {
+        guard !spaceMap.isEmpty || !tabMap.isEmpty || !folderMap.isEmpty else { return }
+        for i in tabs.indices {
+            if let spaceID = tabs[i].spaceID, let to = spaceMap[spaceID] { tabs[i].spaceID = to }
+            if let folderID = tabs[i].folderID, let to = folderMap[folderID] { tabs[i].folderID = to }
+        }
+        for i in archive.indices {
+            if let spaceID = archive[i].spaceID, let to = spaceMap[spaceID] { archive[i].spaceID = to }
+        }
+        for i in folders.indices {
+            if let to = spaceMap[folders[i].spaceID] { folders[i].spaceID = to }
+            if let anchor = folders[i].beforeTabID, let to = tabMap[anchor] { folders[i].beforeTabID = to }
+            if let parentID = folders[i].parentID, let to = folderMap[parentID] { folders[i].parentID = to }
+        }
+        // A matched folder takes over its twin's id, open or shut as it was here.
+        for (old, new) in folderMap where folder(id: new) == nil {
+            if let i = folders.firstIndex(where: { $0.id == old }) { folders[i].id = new }
+        }
+        folders.removeAll { folderMap[$0.id] != nil }
+        for i in linkRules.indices {
+            if let to = spaceMap[linkRules[i].spaceID] { linkRules[i].spaceID = to }
+        }
+        // A matched tab takes over its twin's place: the twin goes, its page and Pair follow the new id.
+        for (old, new) in tabMap where tab(id: new) == nil {
+            if let i = tabs.firstIndex(where: { $0.id == old }) {
+                engine.discard(old)
+                runtime[old] = nil
+                forgetReader(old)
+                tabs[i].id = new
+            }
+        }
+        tabs.removeAll { tabMap[$0.id] != nil }
+        pairs = pairs.map { pair in
+            var pair = pair
+            pair.tabIDs = pair.tabIDs.map { tabMap[$0] ?? $0 }
+            return pair
+        }
+        pairs = validPairs(pairs)
+        liveWindows.forEach { $0.remap(spaces: spaceMap, tabs: tabMap, folders: folderMap) }
+        savedWindows = savedWindows.mapValues { $0.remapped(spaces: spaceMap, tabs: tabMap) }
+        unclaimedWindow = unclaimedWindow?.remapped(spaces: spaceMap, tabs: tabMap)
+    }
+}
+
+extension WindowSnapshot {
+    func remapped(spaces: [UUID: UUID], tabs: [UUID: UUID]) -> WindowSnapshot {
+        var copy = self
+        copy.panes = panes.map { pane in
+            var pane = pane
+            pane.spaceID = spaces[pane.spaceID] ?? pane.spaceID
+            pane.tabID = pane.tabID.map { tabs[$0] ?? $0 }
+            return pane
+        }
+        copy.lastTabBySpace = Dictionary(
+            lastTabBySpace.map { (spaces[$0.key] ?? $0.key, tabs[$0.value] ?? $0.value) }, uniquingKeysWith: { a, _ in a }
+        )
+        return copy
     }
 }
 
@@ -859,6 +1516,12 @@ struct Snapshot: Codable {
     var shownPairID: UUID?
     /// Every window's state, by window. Optional so state saved before windows still loads.
     var windows: [UUID: WindowSnapshot]?
+    /// Optional so state saved before folders still loads.
+    var folders: [TabFolder]?
+    /// Optional so state saved before link rules still loads.
+    var linkRules: [LinkRule]?
+    /// Optional so state saved before profiles still loads.
+    var profiles: [Profile]?
 }
 
 /// Local-only state: one JSON file in Application Support. No accounts, no telemetry.
@@ -867,7 +1530,7 @@ enum Persistence {
         guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             return nil
         }
-        return base.appendingPathComponent("Spinebrowser", isDirectory: true).appendingPathComponent("state.json")
+        return base.appendingPathComponent(DebugFlags.dataFolder, isDirectory: true).appendingPathComponent("state.json")
     }
 
     static func load() -> Snapshot? {
@@ -925,5 +1588,8 @@ extension Snapshot {
         pairs = c.decodeLossy([TabPair].self, forKey: .pairs)
         shownPairID = c.decodeNoting(UUID.self, forKey: .shownPairID)
         windows = c.decodeNoting([UUID: WindowSnapshot].self, forKey: .windows)
+        folders = c.decodeLossy([TabFolder].self, forKey: .folders)
+        linkRules = c.decodeLossy([LinkRule].self, forKey: .linkRules)
+        profiles = c.decodeLossy([Profile].self, forKey: .profiles)
     }
 }

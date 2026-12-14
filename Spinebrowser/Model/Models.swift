@@ -21,6 +21,10 @@ struct BrowserTab: Identifiable, Codable, Equatable {
     /// Letter-tile color used until the site's real icon loads.
     var tileHex: UInt32?
     var glyph: String?
+    /// The Pinned folder this tab is filed in. Nil at the top of Pinned, and in every other tier.
+    var folderID: UUID?
+    /// A name the person gave the tab. It wins over the page's title, which the page keeps writing to `title`.
+    var customTitle: String?
 
     var host: String? {
         guard let host = url?.host() else { return nil }
@@ -28,8 +32,9 @@ struct BrowserTab: Identifiable, Codable, Equatable {
     }
 
     var displayTitle: String {
+        if let customTitle, !customTitle.isEmpty { return customTitle }
         if !title.isEmpty { return title }
-        return host ?? "New tab"
+        return host ?? (isBookmarklet ? Bookmarklet.untitled : "New tab")
     }
 }
 
@@ -38,6 +43,24 @@ struct Space: Identifiable, Codable, Equatable {
     var name: String
     var emoji: String
     var binding: SpaceBinding
+    /// The profile whose cookies and site data this space's tabs use. Nil is Main, WebKit's default
+    /// store. Stays on this device: sync leaves it out.
+    var profileID: UUID?
+}
+
+/// A folder in a Space's Pinned. Folders nest, and a tab points at the folder it's filed in.
+struct TabFolder: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var name: String
+    var spaceID: UUID
+    /// The folder this one sits in. Nil at the top of Pinned.
+    var parentID: UUID?
+    /// The tab this folder sits just above, among the tabs beside it. Nil puts it after them.
+    var beforeTabID: UUID?
+    /// Open in the Sidebar, and as a subfolder in another folder's card.
+    var isOpen = false
+
+    static let untitled = "New folder"
 }
 
 struct ArchivedTab: Identifiable, Codable, Equatable {
@@ -75,15 +98,17 @@ struct TabPair: Identifiable, Codable, Equatable {
     var split: Double?
 }
 
-/// One line of the Spine: a tab, or a Pair standing in for its two tabs.
+/// One line of the Spine: a tab, a Pair standing in for its two tabs, or a folder of Pinned tabs.
 enum SpineEntry: Identifiable {
     case tab(BrowserTab)
     case pair(TabPair)
+    case folder(TabFolder)
 
     var id: UUID {
         switch self {
         case .tab(let tab): tab.id
         case .pair(let pair): pair.id
+        case .folder(let folder): folder.id
         }
     }
 }
@@ -107,6 +132,10 @@ enum DragCargo: Equatable {
     case tab(UUID)
     /// An image, link or text picked up from the page in this tab.
     case web(from: UUID)
+    /// A Pinned folder picked up from the Sidebar or a card. It only moves within Pinned.
+    case folder(UUID)
+    /// A Pair picked up as one line. It only moves within Pinned.
+    case pair(UUID)
 }
 
 /// The habits you set once. Auto-archive timing lives on the store with the archive it drives.
@@ -126,6 +155,12 @@ struct BrowserSettings: Codable, Equatable {
     /// The docked Sidebar's width, as last dragged.
     var sidebarWidth: CGFloat = Metrics.sidebarWidth
     var reader = ReaderPreferences()
+    /// Pro: Spaces, Essentials, Pinned, history and open tabs go to iCloud and every install.
+    var syncsWithICloud = false
+    /// Where a search from the command bar goes. Local to this device.
+    var searchEngine = SearchEngine.duckDuckGo
+    /// The address Custom searches with, `%s` where the query goes. Empty until you set one.
+    var customSearchTemplate = ""
 
     init() {}
 
@@ -143,6 +178,10 @@ struct BrowserSettings: Codable, Equatable {
             .map { min(max($0, Metrics.sidebarWidthRange.lowerBound), Metrics.sidebarWidthRange.upperBound) }
             ?? defaults.sidebarWidth
         reader = (try? c.decodeIfPresent(ReaderPreferences.self, forKey: .reader)) ?? defaults.reader
+        syncsWithICloud = (try? c.decodeIfPresent(Bool.self, forKey: .syncsWithICloud)) ?? defaults.syncsWithICloud
+        searchEngine = (try? c.decodeIfPresent(SearchEngine.self, forKey: .searchEngine)) ?? defaults.searchEngine
+        customSearchTemplate = (try? c.decodeIfPresent(String.self, forKey: .customSearchTemplate))
+            ?? defaults.customSearchTemplate
     }
 }
 
@@ -277,13 +316,14 @@ struct TabRuntime: Equatable {
 
 enum NavigationInput {
     /// Turns what the user typed into a destination: a URL when it reads like one, a search otherwise.
-    static func destination(for text: String) -> URL? {
+    /// Searches go to `engine`; Custom uses `customTemplate` and falls back to DuckDuckGo if it won't work.
+    static func destination(for text: String, engine: SearchEngine, customTemplate: String) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+        // A script address is neither a place to go nor something to search for.
+        guard !Bookmarklet.isScriptText(trimmed) else { return nil }
         if let url = explicitURL(trimmed) { return url }
-        var components = URLComponents(string: "https://duckduckgo.com/")
-        components?.queryItems = [URLQueryItem(name: "q", value: trimmed)]
-        return components?.url
+        return engine.searchURL(for: trimmed, customTemplate: customTemplate)
     }
 
     /// The first web link in some text: a bare address, or one inside a sentence.
@@ -298,7 +338,7 @@ enum NavigationInput {
 
     static func explicitURL(_ text: String) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !trimmed.contains(" ") else { return nil }
+        guard !trimmed.isEmpty, !trimmed.contains(" "), !Bookmarklet.isScriptText(trimmed) else { return nil }
         if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
             return URL(string: trimmed)
         }

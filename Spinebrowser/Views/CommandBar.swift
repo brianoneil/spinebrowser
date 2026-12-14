@@ -1,3 +1,4 @@
+import SpineSync
 import SwiftUI
 
 /// One field for addresses, search, tab switching, the archive and commands.
@@ -267,18 +268,26 @@ struct CommandResult: Identifiable {
         case visit(Visit)
         case pasteAndGo
         case archived(ArchivedTab)
+        /// A tab open on another device.
+        case remote(URL)
         case pin(UUID), unpin(UUID)
         case moveToSpace(UUID, UUID)
         case togglePair
         case archiveToday
         case showArchive
         case showSettings
+        case importFromArc
         case findExtensions
         case newTab
         case spine(SpineState)
         case reader(UUID)
+        case renameTab(UUID)
         case editSpace
         case newSpace
+        case newFolder
+        case routeLinks(host: String, spaceID: UUID)
+        /// A typed `javascript:` address, offered as a bookmarklet to keep. Never run from here.
+        case keepBookmarklet(String)
     }
 
     let id: String
@@ -291,6 +300,8 @@ struct CommandResult: Identifiable {
     var isDestination = false
     /// What VoiceOver reads when the title alone doesn't say what the row does.
     var spokenTitle: String?
+    /// Other words the command answers to, matched like its title.
+    var keywords: String?
 
     var isArchive: Bool {
         if case .archived = kind { return true }
@@ -305,6 +316,15 @@ enum CommandModel {
     ) -> [CommandSection] {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
         var sections: [CommandSection] = []
+
+        // A script address isn't searched for or gone to. The one thing to do with it is keep it.
+        if Bookmarklet.isScriptText(query) {
+            let keep = CommandResult(
+                id: "keep-bookmarklet", kind: .keepBookmarklet(query), title: "Keep as a bookmarklet",
+                subtitle: "Pinned in \(store.activeSpace.name). Tap it there to run it.", symbol: "curlybraces"
+            )
+            return [CommandSection(title: "Bookmarklet", results: [keep])]
+        }
 
         // The address the field finished leads, or else the address as typed: Return goes
         // where the field says.
@@ -330,6 +350,8 @@ enum CommandModel {
             if !frequent.isEmpty { sections.append(CommandSection(title: "Frequent", results: frequent)) }
             let recent = recentVisits(in: store, besides: frequent)
             if !recent.isEmpty { sections.append(CommandSection(title: "Recent", results: recent)) }
+            let remote = remoteTabs(matching: "", in: store)
+            if !remote.isEmpty { sections.append(CommandSection(title: "On your other devices", results: remote)) }
             if let actionSection { sections.append(actionSection) }
             return sections
         }
@@ -363,7 +385,51 @@ enum CommandModel {
             )
         }
         if !archived.isEmpty { sections.append(CommandSection(title: "Archive", results: archived)) }
+        let remote = remoteTabs(matching: query, in: store)
+        if !remote.isEmpty { sections.append(CommandSection(title: "On your other devices", results: remote)) }
         return sections
+    }
+
+    /// Tabs open on the customer's other installs, from sync. Empty, the bar shows the newest few;
+    /// typing matches title, address or the device's name. Pages already open here don't repeat.
+    private static func remoteTabs(matching query: String, in store: BrowserStore) -> [CommandResult] {
+        let devices = store.library.sync.otherDevices
+        guard !devices.isEmpty else { return [] }
+        let here = openURLs(in: store)
+        var seen = Set<URL>()
+        let candidates = devices.flatMap { device in
+            device.tabs.tabs.map { (tab: $0, device: device.tabs) }
+        }
+        .filter { item in
+            guard let page = History.key(for: item.tab.url), !here.contains(page) else { return false }
+            return seen.insert(page).inserted
+        }
+        let ranked: [(tab: RemoteTab, device: DeviceTabs)]
+        if query.isEmpty {
+            ranked = Array(candidates.sorted { $0.tab.lastActiveAt > $1.tab.lastActiveAt }.prefix(3))
+        } else {
+            ranked = candidates
+                .compactMap { item -> (Int, (tab: RemoteTab, device: DeviceTabs))? in
+                    let text = item.tab.title + " " + (item.tab.url.host() ?? "") + " " + item.device.name
+                    guard let s = score(query, text), s >= strongMatch else { return nil }
+                    return (s, item)
+                }
+                .sorted { $0.0 > $1.0 }
+                .prefix(4)
+                .map(\.1)
+        }
+        return ranked.map { item in
+            let symbol = switch item.device.platform {
+            case .mac: "laptopcomputer"
+            case .iPad: "ipad"
+            case .iPhone, .unknown: "iphone"
+            }
+            return CommandResult(
+                id: "remote-\(item.device.deviceID)-\(item.tab.id)", kind: .remote(item.tab.url),
+                title: item.tab.title.isEmpty ? (item.tab.url.host() ?? item.tab.url.absoluteString) : item.tab.title,
+                subtitle: "On \(item.device.name)", trailing: "Open", symbol: symbol
+            )
+        }
     }
 
     /// Names the window a result lands in, when there are two.
@@ -388,14 +454,14 @@ enum CommandModel {
     /// (visited today or within the hour). A command whose name starts with what you typed
     /// beats history: "set" still runs Settings.
     static func completion(for raw: String, in store: BrowserStore, now: Date = .now) -> CommandCompletion? {
-        guard !raw.isEmpty, !raw.contains(" ") else { return nil }
+        guard !raw.isEmpty, !raw.contains(" "), !Bookmarklet.isScriptText(raw) else { return nil }
         // Match past a scheme or www. you typed, but keep them in what the field shows.
         var typed = raw.lowercased()
         for scheme in ["https://", "http://"] where typed.hasPrefix(scheme) { typed.removeFirst(scheme.count) }
         if typed.hasPrefix("www.") { typed.removeFirst(4) }
         guard !typed.isEmpty else { return nil }
         let wantsPath = typed.contains("/")
-        let searchHost = searchEngineHost
+        let searchHost = store.settings.searchHost
 
         /// The ways an address can be typed: "wik" finds en.wikipedia.org because any part of
         /// the host can start it, short of the TLD. Paths only once you've typed a slash.
@@ -476,17 +542,9 @@ enum CommandModel {
         return CommandCompletion(suffix: best.suffix, result: result)
     }
 
-    /// The search engine's host. It never completes or counts as Frequent: every search would
-    /// otherwise make it your top site.
-    private static var searchEngineHost: String? {
-        NavigationInput.destination(for: "spine search")?.host().map {
-            $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0
-        }
-    }
-
     private static func frequentCandidates(in store: BrowserStore) -> [Visit] {
         store.library.history.frequentSites(
-            in: store.focusedPane.spaceID, excludingHosts: Set([searchEngineHost].compactMap { $0 })
+            in: store.focusedPane.spaceID, excludingHosts: Set([store.settings.searchHost].compactMap { $0 })
         )
     }
 
@@ -570,7 +628,8 @@ enum CommandModel {
 
     private static func openTabs(matching query: String, in store: BrowserStore) -> [CommandResult] {
         let focusedID = store.focusedPane.tabID
-        let candidates = store.tabs.filter { $0.id != focusedID && $0.url != nil }
+        // A bookmarklet runs on a page, so "Switch" would be a lie. It lives in the Spine.
+        let candidates = store.tabs.filter { $0.id != focusedID && $0.url != nil && !$0.isBookmarklet }
         let ranked: [BrowserTab]
         if query.isEmpty {
             ranked = candidates
@@ -606,7 +665,7 @@ enum CommandModel {
 
         if !query.isEmpty {
             // Go-to is the top hit; searching stays here as the fallback.
-            if let url = NavigationInput.destination(for: query), NavigationInput.explicitURL(query) == nil {
+            if let url = store.settings.destination(for: query), NavigationInput.explicitURL(query) == nil {
                 results.append(
                     CommandResult(id: "search", kind: .open(url), title: "Search “\(query)”\(side)", symbol: "magnifyingglass")
                 )
@@ -618,7 +677,7 @@ enum CommandModel {
             results += commands.prefix(4)
         } else {
             let matched = commands
-                .compactMap { command in score(query, command.title).map { ($0, command) } }
+                .compactMap { command in score(query, command.title + (command.keywords.map { " " + $0 } ?? "")).map { ($0, command) } }
                 .sorted { $0.0 > $1.0 }
                 .prefix(3)
             // A command named by what you typed beats searching the web for it.
@@ -636,6 +695,11 @@ enum CommandModel {
             let reading = store.readerSession(for: tab.id) != nil
             commands.append(CommandResult(
                 id: "reader", kind: .reader(tab.id), title: reading ? "Hide Reader" : "Show Reader", symbol: "doc.plaintext"
+            ))
+        }
+        if let tab = store.focusedTab, store.canRename(tab) {
+            commands.append(CommandResult(
+                id: "rename-tab", kind: .renameTab(tab.id), title: "Rename tab", subtitle: tab.displayTitle, symbol: "pencil"
             ))
         }
         if let tab = store.focusedTab, tab.url != nil {
@@ -659,6 +723,13 @@ enum CommandModel {
                 }
             }
         }
+        if let tab = store.focusedTab, tab.url != nil, let host = tab.host.map(LinkRouting.ruleText(forHost:)),
+           !store.library.linkRulesCover(host: host) {
+            commands.append(CommandResult(
+                id: "route-links", kind: .routeLinks(host: host, spaceID: store.activeSpace.id),
+                title: "Always open \(host) links in \(store.activeSpace.name)", symbol: "arrow.triangle.branch"
+            ))
+        }
         commands.append(CommandResult(
             id: "pair", kind: .togglePair, title: store.isPair ? "Close the Pair" : "Open a Pair",
             symbol: "rectangle.split.2x1"
@@ -669,6 +740,10 @@ enum CommandModel {
         ))
         commands.append(CommandResult(id: "archive", kind: .showArchive, title: "Show the archive", symbol: "clock"))
         commands.append(CommandResult(id: "settings", kind: .showSettings, title: "Settings", symbol: "slider.horizontal.3"))
+        commands.append(CommandResult(
+            id: "import-arc", kind: .importFromArc, title: "Bring in from Arc", subtitle: "Spaces, tabs and history",
+            symbol: "square.and.arrow.down", keywords: "import"
+        ))
         commands.append(CommandResult(
             id: "extensions", kind: .findExtensions, title: "Find extensions", subtitle: "Chrome Web Store",
             symbol: "puzzlepiece.extension"
@@ -684,6 +759,10 @@ enum CommandModel {
         if store.spaces.count < Library.maximumSpaces {
             commands.append(CommandResult(id: "new-space", kind: .newSpace, title: "New space", symbol: "plus.square.on.square"))
         }
+        commands.append(CommandResult(
+            id: "new-folder", kind: .newFolder, title: "New folder", subtitle: "In \(store.activeSpace.name)’s Pinned",
+            symbol: "folder.badge.plus"
+        ))
         if !store.isPair {
             commands.append(CommandResult(id: "spine-sidebar", kind: .spine(.sidebar), title: "Spine: Sidebar", symbol: "sidebar.left"))
             commands.append(CommandResult(id: "spine-spines", kind: .spine(.spines), title: "Spine: Spines", symbol: "books.vertical"))
@@ -714,6 +793,7 @@ enum CommandModel {
         case .tab(let tab): store.select(tab.id)
         case .open(let url): store.open(url)
         case .visit(let visit): store.open(visit.url)
+        case .remote(let url): store.open(url)
         case .pasteAndGo:
             // Reading the clipboard is what raises iOS's paste alert, so it waits for the tap.
             if let url = Clipboard.firstLink() {
@@ -727,12 +807,17 @@ enum CommandModel {
         case .archiveToday: store.archiveAllToday()
         case .showArchive: store.isArchiveOpen = true
         case .showSettings: store.isSettingsOpen = true
+        case .importFromArc: store.isImportOpen = true
         case .findExtensions: store.newTab(url: ChromeWebStore.home)
         case .newTab: store.newTab()
         case .spine(let state): store.setSpine(state)
         case .reader(let id): store.toggleReader(id)
+        case .renameTab(let id): store.beginRenamingTab(id)
         case .editSpace: store.editSpace()
         case .newSpace: store.newSpace()
+        case .newFolder: store.newFolder()
+        case .routeLinks(let host, let spaceID): store.library.addLinkRule(match: host, spaceID: spaceID)
+        case .keepBookmarklet(let address): store.keepBookmarklet(address)
         }
     }
 

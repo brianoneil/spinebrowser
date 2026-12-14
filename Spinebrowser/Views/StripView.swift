@@ -35,11 +35,21 @@ struct StripView: View {
                     .frame(width: 50, alignment: .leading)
                 }
                 .scrollIndicators(.hidden)
-                // A Pair on screen scrolls to its item; a tab on its own scrolls to itself.
-                .onChange(of: store.shownPairID ?? store.focusedPane.tabID, initial: true) { _, anchor in
+                // A Pair on screen scrolls to its item; a tab on its own scrolls to itself, or to the
+                // folder it's filed in.
+                .onChange(of: store.shownPairID ?? store.focusedPane.tabID.map(store.spineLine(for:)), initial: true) { _, anchor in
                     guard let anchor else { return }
                     // Only as far as it takes to show it, so the first spines aren't clipped for no reason.
                     withAnimation(Motion.spring(reduce: reduceMotion)) { scroller.scrollTo(anchor) }
+                }
+                // A folder half off the strip comes fully on before its card grows out of it.
+                .onChange(of: store.openFolderID) { _, folderID in
+                    guard let folderID else { return }
+                    withAnimation(Motion.spring(reduce: reduceMotion)) { scroller.scrollTo(folderID) }
+                }
+                // Scroll the strip yourself and the card lets go of its folder.
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting { store.closeFolderCard() }
                 }
             }
             expand(binding)
@@ -70,6 +80,8 @@ struct StripView: View {
                 PairStripItem(pair: pair, binding: binding).id(pair.id)
             case .tab(let tab):
                 tabItem(tab, binding: binding)
+            case .folder(let folder):
+                FolderStripItem(folder: folder, binding: binding, mode: mode == .rail ? .rail : .spines).id(folder.id)
             }
         }
         .transition(.spineRow(shelving: store.isShelving(entry), reduceMotion: reduceMotion))
@@ -119,7 +131,7 @@ struct StripView: View {
                 }
                 .buttonStyle(.plain)
                 .pointerLift()
-                .accessibilityLabel(tab.displayTitle)
+                .accessibilityLabel(tab.accessibleName)
                 .tabDragSource(tab)
                 .contextMenu { TabMenu(tab: tab) }
             }
@@ -219,12 +231,12 @@ private struct SpineItem: View {
                 .buttonStyle(.plain)
                 .pointerLift()
                 .padding(.bottom, 4)
-                .accessibilityLabel("Close \(tab.displayTitle)")
+                .accessibilityLabel("\(tab.isBookmarklet ? "Remove" : "Close") \(tab.displayTitle)")
             }
         }
         .tabDragSource(tab)
         .contextMenu { TabMenu(tab: tab) }
-        .accessibilityLabel(tab.displayTitle)
+        .accessibilityLabel(tab.accessibleName)
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }
@@ -273,7 +285,7 @@ private struct RailItem: View {
         .pointerLift()
         .tabDragSource(tab)
         .contextMenu { TabMenu(tab: tab) }
-        .accessibilityLabel(tab.displayTitle)
+        .accessibilityLabel(tab.accessibleName)
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }

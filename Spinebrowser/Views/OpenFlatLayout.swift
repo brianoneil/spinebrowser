@@ -146,6 +146,10 @@ struct OpenFlatLayout: View {
                 }
                 }
             }
+            // A folder's card grows out of its slot in the strip, over the page and everything else.
+            .overlayPreferenceValue(FolderAnchorKey.self) { anchors in
+                FolderCardLayer(anchors: anchors)
+            }
             .environment(\.hasFold, hasFold)
             .onChange(of: isOpenDisplay, initial: true) { _, open in
                 store.hasRoomForPair = open

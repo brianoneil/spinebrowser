@@ -1,0 +1,1323 @@
+{
+ "version": 1,
+ "sidebar": {
+  "containers": [
+   {
+    "global": {}
+   },
+   {
+    "topAppsContainerIDs": [
+     {
+      "default": true
+     },
+     "DB60BAEF-4973-42C7-A16A-B42818DE3BE8",
+     {
+      "custom": {
+       "_0": {
+        "directoryBasename": "Profile 1"
+       }
+      }
+     },
+     "64C6508A-A5C2-48F1-9564-FCDDD540F9B8"
+    ],
+    "items": [
+     "528E14C9-E456-4745-9EB4-1B3BC7A37D22",
+     {
+      "id": "528E14C9-E456-4745-9EB4-1B3BC7A37D22",
+      "parentID": "DB60BAEF-4973-42C7-A16A-B42818DE3BE8",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/1",
+        "savedTitle": "Page 1"
+       }
+      }
+     },
+     "ED8EE5C9-FC97-4002-BB80-CC4F5AF6905B",
+     {
+      "id": "ED8EE5C9-FC97-4002-BB80-CC4F5AF6905B",
+      "parentID": "B76DAE68-81A2-415D-A2BC-476352772724",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/2",
+        "savedTitle": "Page 2"
+       }
+      }
+     },
+     "F4787C4B-04B7-4DA0-A004-A3B14B3ED762",
+     {
+      "id": "F4787C4B-04B7-4DA0-A004-A3B14B3ED762",
+      "parentID": "5117F626-0228-42AD-B770-41C40F99BF06",
+      "childrenIds": [],
+      "title": "Name 1",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/3",
+        "savedTitle": "Page 3"
+       }
+      }
+     },
+     "F2749552-7E1B-4655-B54B-036F867042ED",
+     {
+      "id": "F2749552-7E1B-4655-B54B-036F867042ED",
+      "parentID": "64C6508A-A5C2-48F1-9564-FCDDD540F9B8",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/4",
+        "savedTitle": "Page 4"
+       }
+      }
+     },
+     "1654BB05-2AE7-437E-95FB-E9ED73007B9C",
+     {
+      "id": "1654BB05-2AE7-437E-95FB-E9ED73007B9C",
+      "parentID": "B76DAE68-81A2-415D-A2BC-476352772724",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/5",
+        "savedTitle": "Page 5"
+       }
+      }
+     },
+     "614D620D-81CF-4101-B4AA-CAC1B87534DC",
+     {
+      "id": "614D620D-81CF-4101-B4AA-CAC1B87534DC",
+      "parentID": "85A66F42-3E34-4640-837A-9B441F4EAE0F",
+      "childrenIds": [],
+      "title": "Name 2",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/6",
+        "savedTitle": "Page 6"
+       }
+      }
+     },
+     "4BED17B5-5757-413E-A5A1-0140FB92E17A",
+     {
+      "id": "4BED17B5-5757-413E-A5A1-0140FB92E17A",
+      "parentID": "CFEBE01E-3723-4A7A-BE8C-6EEF0A011245",
+      "childrenIds": [],
+      "title": "Trek - 2024",
+      "data": {
+       "list": {}
+      }
+     },
+     "526C5280-1A00-4255-9DBC-A08434A4A325",
+     {
+      "id": "526C5280-1A00-4255-9DBC-A08434A4A325",
+      "parentID": "FBF72831-CB70-4C4D-92A0-0A3033591BF1",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/7",
+        "savedTitle": "Page 7"
+       }
+      }
+     },
+     "73446232-7D85-4C89-964C-2DD49BDD4DBF",
+     {
+      "id": "73446232-7D85-4C89-964C-2DD49BDD4DBF",
+      "parentID": null,
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "A61023FB-CCED-4C2E-8072-200F9312DB16"
+         }
+        }
+       }
+      }
+     },
+     "0BC324AA-5973-47B5-BE70-D6BDA7C2D191",
+     {
+      "id": "0BC324AA-5973-47B5-BE70-D6BDA7C2D191",
+      "parentID": "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/8",
+        "savedTitle": "Page 8"
+       }
+      }
+     },
+     "3FA6F853-E302-4C08-8A9D-833ED9946AD7",
+     {
+      "id": "3FA6F853-E302-4C08-8A9D-833ED9946AD7",
+      "parentID": "CFEBE01E-3723-4A7A-BE8C-6EEF0A011245",
+      "childrenIds": [
+       "B5A5C669-2312-4CBA-914F-D1596AE03196",
+       "9B555EA5-92AF-40BF-9678-535E2BD5B69F",
+       "9A59493E-D26C-4A80-AEB2-F8023FCD984B",
+       "DA19987E-FB0C-4980-B4F7-DAA13EFFB9A1",
+       "84F1799E-2E46-4812-8A9B-7AF30815B669"
+      ],
+      "title": "Future treks",
+      "data": {
+       "list": {}
+      }
+     },
+     "28347084-0125-4C09-B972-0D506713A8C8",
+     {
+      "id": "28347084-0125-4C09-B972-0D506713A8C8",
+      "parentID": "2A08685B-E757-43B5-B470-BAF9A853593F",
+      "childrenIds": [],
+      "title": "Name 3",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/9",
+        "savedTitle": "Page 9"
+       }
+      }
+     },
+     "79040CDA-B9B9-4E71-A3B8-3EBEDD9A00BA",
+     {
+      "id": "79040CDA-B9B9-4E71-A3B8-3EBEDD9A00BA",
+      "parentID": null,
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "F5FABBAF-72C9-4E97-A717-86B7584C54D0"
+         }
+        }
+       }
+      }
+     },
+     "85A66F42-3E34-4640-837A-9B441F4EAE0F",
+     {
+      "id": "85A66F42-3E34-4640-837A-9B441F4EAE0F",
+      "parentID": "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+      "childrenIds": [
+       "2CB0CB92-0762-4392-900B-80C1126025FE",
+       "4174DE86-1DD3-4B27-9B32-94475862CAA7",
+       "DFEAFB1F-F719-4A12-98B6-454CB56C3360",
+       "2C8832BC-F712-4DDE-9610-9C506791921C",
+       "614D620D-81CF-4101-B4AA-CAC1B87534DC"
+      ],
+      "title": "Camping",
+      "data": {
+       "list": {}
+      }
+     },
+     "362C96CD-0E9B-4A1C-A696-D520E84B7ACB",
+     {
+      "id": "362C96CD-0E9B-4A1C-A696-D520E84B7ACB",
+      "parentID": "FBF72831-CB70-4C4D-92A0-0A3033591BF1",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/10",
+        "savedTitle": "Page 10"
+       }
+      }
+     },
+     "8E8C7890-D02F-4814-A27B-84514CDAA49A",
+     {
+      "id": "8E8C7890-D02F-4814-A27B-84514CDAA49A",
+      "parentID": "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/11",
+        "savedTitle": "Page 11"
+       }
+      }
+     },
+     "62464B16-321D-49FE-A619-2E5F2E7C0520",
+     {
+      "id": "62464B16-321D-49FE-A619-2E5F2E7C0520",
+      "parentID": null,
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "A61023FB-CCED-4C2E-8072-200F9312DB16"
+         }
+        }
+       }
+      }
+     },
+     "DFEAFB1F-F719-4A12-98B6-454CB56C3360",
+     {
+      "id": "DFEAFB1F-F719-4A12-98B6-454CB56C3360",
+      "parentID": "85A66F42-3E34-4640-837A-9B441F4EAE0F",
+      "childrenIds": [],
+      "title": "Name 4",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/12",
+        "savedTitle": "Page 12"
+       }
+      }
+     },
+     "55406798-46A5-4861-92C2-62F49A8819B3",
+     {
+      "id": "55406798-46A5-4861-92C2-62F49A8819B3",
+      "parentID": "B76DAE68-81A2-415D-A2BC-476352772724",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/13",
+        "savedTitle": "Page 13"
+       }
+      }
+     },
+     "2A08685B-E757-43B5-B470-BAF9A853593F",
+     {
+      "id": "2A08685B-E757-43B5-B470-BAF9A853593F",
+      "parentID": "CFEBE01E-3723-4A7A-BE8C-6EEF0A011245",
+      "childrenIds": [
+       "28347084-0125-4C09-B972-0D506713A8C8",
+       "F294F59D-E2EC-41C5-AC06-96A34F260E99"
+      ],
+      "title": "Trek - 2026",
+      "data": {
+       "list": {}
+      }
+     },
+     "FB1E6FB0-EC0E-419D-976A-9D704878FA3E",
+     {
+      "id": "FB1E6FB0-EC0E-419D-976A-9D704878FA3E",
+      "parentID": "B76DAE68-81A2-415D-A2BC-476352772724",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/14",
+        "savedTitle": "Page 14"
+       }
+      }
+     },
+     "33EB980C-6188-4C10-9FD1-6B620EBFC575",
+     {
+      "id": "33EB980C-6188-4C10-9FD1-6B620EBFC575",
+      "parentID": "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+      "childrenIds": [],
+      "title": "Pull Requests",
+      "data": {
+       "list": {}
+      }
+     },
+     "FBF72831-CB70-4C4D-92A0-0A3033591BF1",
+     {
+      "id": "FBF72831-CB70-4C4D-92A0-0A3033591BF1",
+      "parentID": "CFEBE01E-3723-4A7A-BE8C-6EEF0A011245",
+      "childrenIds": [
+       "140F231B-8D01-4DBB-B94B-1D79653D9820",
+       "526C5280-1A00-4255-9DBC-A08434A4A325",
+       "F46EC168-43F5-4D46-9E1E-D69FADCE6C7F",
+       "362C96CD-0E9B-4A1C-A696-D520E84B7ACB"
+      ],
+      "title": "Trek - 2025",
+      "data": {
+       "list": {}
+      }
+     },
+     "CFEBE01E-3723-4A7A-BE8C-6EEF0A011245",
+     {
+      "id": "CFEBE01E-3723-4A7A-BE8C-6EEF0A011245",
+      "parentID": "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+      "childrenIds": [
+       "2A08685B-E757-43B5-B470-BAF9A853593F",
+       "FBF72831-CB70-4C4D-92A0-0A3033591BF1",
+       "E5308BAD-5B02-455A-A269-68D85BF6B2E7",
+       "4BED17B5-5757-413E-A5A1-0140FB92E17A",
+       "3FA6F853-E302-4C08-8A9D-833ED9946AD7"
+      ],
+      "title": "Treks",
+      "data": {
+       "list": {}
+      }
+     },
+     "DA19987E-FB0C-4980-B4F7-DAA13EFFB9A1",
+     {
+      "id": "DA19987E-FB0C-4980-B4F7-DAA13EFFB9A1",
+      "parentID": "3FA6F853-E302-4C08-8A9D-833ED9946AD7",
+      "childrenIds": [],
+      "title": "Name 5",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/15",
+        "savedTitle": "Page 15"
+       }
+      }
+     },
+     "thebrowser.company.defaultPersonalSpaceUnpinnedContainerID",
+     {
+      "id": "thebrowser.company.defaultPersonalSpaceUnpinnedContainerID",
+      "parentID": null,
+      "childrenIds": [
+       "D08B10CC-5C45-4134-8357-00FEDE429B05",
+       "308DEB3E-4869-44CC-92E8-D512FC467E2C"
+      ],
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "thebrowser.company.defaultPersonalSpaceID"
+         }
+        }
+       }
+      }
+     },
+     "B76DAE68-81A2-415D-A2BC-476352772724",
+     {
+      "id": "B76DAE68-81A2-415D-A2BC-476352772724",
+      "parentID": null,
+      "childrenIds": [
+       "22EE00C4-4BD5-42A4-A31D-86CA2EBFE1BA",
+       "B94FC55F-4DE3-4624-9F32-19D7199571BC",
+       "D271F95F-CB81-4B45-9084-E7AAF76C00D3",
+       "ED8EE5C9-FC97-4002-BB80-CC4F5AF6905B",
+       "FB1E6FB0-EC0E-419D-976A-9D704878FA3E",
+       "55406798-46A5-4861-92C2-62F49A8819B3",
+       "1654BB05-2AE7-437E-95FB-E9ED73007B9C"
+      ],
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "F5FABBAF-72C9-4E97-A717-86B7584C54D0"
+         }
+        }
+       }
+      }
+     },
+     "D13ED2FA-7D81-47BC-828D-94E26AC08586",
+     {
+      "id": "D13ED2FA-7D81-47BC-828D-94E26AC08586",
+      "parentID": "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+      "childrenIds": [],
+      "title": "Name 6",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/16",
+        "savedTitle": "Page 16"
+       }
+      }
+     },
+     "E5308BAD-5B02-455A-A269-68D85BF6B2E7",
+     {
+      "id": "E5308BAD-5B02-455A-A269-68D85BF6B2E7",
+      "parentID": "CFEBE01E-3723-4A7A-BE8C-6EEF0A011245",
+      "childrenIds": [
+       "0346BF34-85B8-46C4-A5D9-45328FEE1B83"
+      ],
+      "title": "Trek - 2023",
+      "data": {
+       "list": {}
+      }
+     },
+     "B9757E6D-D395-45D7-955C-DDC1CDEB5F5A",
+     {
+      "id": "B9757E6D-D395-45D7-955C-DDC1CDEB5F5A",
+      "parentID": "DB60BAEF-4973-42C7-A16A-B42818DE3BE8",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/17",
+        "savedTitle": "Page 17"
+       }
+      }
+     },
+     "D08B10CC-5C45-4134-8357-00FEDE429B05",
+     {
+      "id": "D08B10CC-5C45-4134-8357-00FEDE429B05",
+      "parentID": "thebrowser.company.defaultPersonalSpaceUnpinnedContainerID",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/18",
+        "savedTitle": "Page 18"
+       }
+      }
+     },
+     "D2075CF1-F715-4B0B-AC27-254839A26016",
+     {
+      "id": "D2075CF1-F715-4B0B-AC27-254839A26016",
+      "parentID": "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/19",
+        "savedTitle": "Page 19"
+       }
+      }
+     },
+     "4174DE86-1DD3-4B27-9B32-94475862CAA7",
+     {
+      "id": "4174DE86-1DD3-4B27-9B32-94475862CAA7",
+      "parentID": "85A66F42-3E34-4640-837A-9B441F4EAE0F",
+      "childrenIds": [],
+      "title": "Name 7",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/20",
+        "savedTitle": "Page 20"
+       }
+      }
+     },
+     "B5A5C669-2312-4CBA-914F-D1596AE03196",
+     {
+      "id": "B5A5C669-2312-4CBA-914F-D1596AE03196",
+      "parentID": "3FA6F853-E302-4C08-8A9D-833ED9946AD7",
+      "childrenIds": [],
+      "title": "Name 8",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/21",
+        "savedTitle": "Page 21"
+       }
+      }
+     },
+     "F46EC168-43F5-4D46-9E1E-D69FADCE6C7F",
+     {
+      "id": "F46EC168-43F5-4D46-9E1E-D69FADCE6C7F",
+      "parentID": "FBF72831-CB70-4C4D-92A0-0A3033591BF1",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/22",
+        "savedTitle": "Page 22"
+       }
+      }
+     },
+     "5117F626-0228-42AD-B770-41C40F99BF06",
+     {
+      "id": "5117F626-0228-42AD-B770-41C40F99BF06",
+      "parentID": null,
+      "childrenIds": [
+       "2AB33ADE-EC7E-42EC-BB10-27E68853B072",
+       "F4787C4B-04B7-4DA0-A004-A3B14B3ED762"
+      ],
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "C0D02D53-3205-4DB8-B601-CD1E0E7BD1AA"
+         }
+        }
+       }
+      }
+     },
+     "2CB0CB92-0762-4392-900B-80C1126025FE",
+     {
+      "id": "2CB0CB92-0762-4392-900B-80C1126025FE",
+      "parentID": "85A66F42-3E34-4640-837A-9B441F4EAE0F",
+      "childrenIds": [],
+      "title": "Name 9",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/23",
+        "savedTitle": "Page 23"
+       }
+      }
+     },
+     "56605F5C-28D9-4ABB-AEA1-6C47CD913648",
+     {
+      "id": "56605F5C-28D9-4ABB-AEA1-6C47CD913648",
+      "parentID": "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+      "childrenIds": [],
+      "title": "Name 10",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/24",
+        "savedTitle": "Page 24"
+       }
+      }
+     },
+     "308DEB3E-4869-44CC-92E8-D512FC467E2C",
+     {
+      "id": "308DEB3E-4869-44CC-92E8-D512FC467E2C",
+      "parentID": "thebrowser.company.defaultPersonalSpaceUnpinnedContainerID",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "arc://scrubbed",
+        "savedTitle": "Page 25"
+       }
+      }
+     },
+     "854D662C-3A83-4B98-A830-47A7D4D4F6D7",
+     {
+      "id": "854D662C-3A83-4B98-A830-47A7D4D4F6D7",
+      "parentID": "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+      "childrenIds": [],
+      "title": "Name 11",
+      "data": {
+       "tab": {
+        "savedURL": "javascript:void(0)",
+        "savedTitle": "Page 26"
+       }
+      }
+     },
+     "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+     {
+      "id": "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+      "parentID": null,
+      "childrenIds": [
+       "854D662C-3A83-4B98-A830-47A7D4D4F6D7",
+       "CFEBE01E-3723-4A7A-BE8C-6EEF0A011245",
+       "85A66F42-3E34-4640-837A-9B441F4EAE0F",
+       "56605F5C-28D9-4ABB-AEA1-6C47CD913648",
+       "33EB980C-6188-4C10-9FD1-6B620EBFC575",
+       "D2075CF1-F715-4B0B-AC27-254839A26016",
+       "91A9C28C-2465-4CE5-8FB1-3B1EFD4E53A9",
+       "D13ED2FA-7D81-47BC-828D-94E26AC08586",
+       "0BC324AA-5973-47B5-BE70-D6BDA7C2D191",
+       "8E8C7890-D02F-4814-A27B-84514CDAA49A",
+       "1AFC6791-2FEB-4B9D-B365-B70976C9F896",
+       "7B63EC0C-E56D-437E-992C-46B1AC64E786",
+       "5FA7D180-25D0-4CF2-9DE7-C190E90B80EE"
+      ],
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "thebrowser.company.defaultPersonalSpaceID"
+         }
+        }
+       }
+      }
+     },
+     "C2FF3D1B-B43A-4AD7-9766-4BEEED158B50",
+     {
+      "id": "C2FF3D1B-B43A-4AD7-9766-4BEEED158B50",
+      "parentID": "64C6508A-A5C2-48F1-9564-FCDDD540F9B8",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/25",
+        "savedTitle": "Page 27"
+       }
+      }
+     },
+     "64C6508A-A5C2-48F1-9564-FCDDD540F9B8",
+     {
+      "id": "64C6508A-A5C2-48F1-9564-FCDDD540F9B8",
+      "parentID": null,
+      "childrenIds": [
+       "C2FF3D1B-B43A-4AD7-9766-4BEEED158B50",
+       "F2749552-7E1B-4655-B54B-036F867042ED",
+       "2FFA3079-A972-4406-9854-D4E681CB3416"
+      ],
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "topApps": {
+          "_0": {
+           "custom": {
+            "_0": {
+             "directoryBasename": "Profile 1"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "F294F59D-E2EC-41C5-AC06-96A34F260E99",
+     {
+      "id": "F294F59D-E2EC-41C5-AC06-96A34F260E99",
+      "parentID": "2A08685B-E757-43B5-B470-BAF9A853593F",
+      "childrenIds": [],
+      "title": "Name 12",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/26",
+        "savedTitle": "Page 28"
+       }
+      }
+     },
+     "DB60BAEF-4973-42C7-A16A-B42818DE3BE8",
+     {
+      "id": "DB60BAEF-4973-42C7-A16A-B42818DE3BE8",
+      "parentID": null,
+      "childrenIds": [
+       "B9757E6D-D395-45D7-955C-DDC1CDEB5F5A",
+       "528E14C9-E456-4745-9EB4-1B3BC7A37D22",
+       "E90AF8FF-F4F9-4A7C-8079-38A317FD4FA7"
+      ],
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "topApps": {
+          "_0": {
+           "default": true
+          }
+         }
+        }
+       }
+      }
+     },
+     "7B63EC0C-E56D-437E-992C-46B1AC64E786",
+     {
+      "id": "7B63EC0C-E56D-437E-992C-46B1AC64E786",
+      "parentID": "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/27",
+        "savedTitle": "Page 29"
+       }
+      }
+     },
+     "91A9C28C-2465-4CE5-8FB1-3B1EFD4E53A9",
+     {
+      "id": "91A9C28C-2465-4CE5-8FB1-3B1EFD4E53A9",
+      "parentID": "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/28",
+        "savedTitle": "Page 30"
+       }
+      }
+     },
+     "D271F95F-CB81-4B45-9084-E7AAF76C00D3",
+     {
+      "id": "D271F95F-CB81-4B45-9084-E7AAF76C00D3",
+      "parentID": "B76DAE68-81A2-415D-A2BC-476352772724",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/29",
+        "savedTitle": "Page 31"
+       }
+      }
+     },
+     "22EE00C4-4BD5-42A4-A31D-86CA2EBFE1BA",
+     {
+      "id": "22EE00C4-4BD5-42A4-A31D-86CA2EBFE1BA",
+      "parentID": "B76DAE68-81A2-415D-A2BC-476352772724",
+      "childrenIds": [],
+      "title": "Name 13",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/30",
+        "savedTitle": "Page 32"
+       }
+      }
+     },
+     "0346BF34-85B8-46C4-A5D9-45328FEE1B83",
+     {
+      "id": "0346BF34-85B8-46C4-A5D9-45328FEE1B83",
+      "parentID": "E5308BAD-5B02-455A-A269-68D85BF6B2E7",
+      "childrenIds": [],
+      "title": "Name 14",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/31",
+        "savedTitle": "Page 33"
+       }
+      }
+     },
+     "E90AF8FF-F4F9-4A7C-8079-38A317FD4FA7",
+     {
+      "id": "E90AF8FF-F4F9-4A7C-8079-38A317FD4FA7",
+      "parentID": "DB60BAEF-4973-42C7-A16A-B42818DE3BE8",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/32",
+        "savedTitle": "Page 34"
+       }
+      }
+     },
+     "140F231B-8D01-4DBB-B94B-1D79653D9820",
+     {
+      "id": "140F231B-8D01-4DBB-B94B-1D79653D9820",
+      "parentID": "FBF72831-CB70-4C4D-92A0-0A3033591BF1",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/33",
+        "savedTitle": "Page 35"
+       }
+      }
+     },
+     "84F1799E-2E46-4812-8A9B-7AF30815B669",
+     {
+      "id": "84F1799E-2E46-4812-8A9B-7AF30815B669",
+      "parentID": "3FA6F853-E302-4C08-8A9D-833ED9946AD7",
+      "childrenIds": [],
+      "title": "Name 15",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/34",
+        "savedTitle": "Page 36"
+       }
+      }
+     },
+     "2AB33ADE-EC7E-42EC-BB10-27E68853B072",
+     {
+      "id": "2AB33ADE-EC7E-42EC-BB10-27E68853B072",
+      "parentID": "5117F626-0228-42AD-B770-41C40F99BF06",
+      "childrenIds": [],
+      "title": "Name 16",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/35",
+        "savedTitle": "Page 37"
+       }
+      }
+     },
+     "5FA7D180-25D0-4CF2-9DE7-C190E90B80EE",
+     {
+      "id": "5FA7D180-25D0-4CF2-9DE7-C190E90B80EE",
+      "parentID": "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/36",
+        "savedTitle": "Page 38"
+       }
+      }
+     },
+     "B94FC55F-4DE3-4624-9F32-19D7199571BC",
+     {
+      "id": "B94FC55F-4DE3-4624-9F32-19D7199571BC",
+      "parentID": "B76DAE68-81A2-415D-A2BC-476352772724",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/37",
+        "savedTitle": "Page 39"
+       }
+      }
+     },
+     "55646E47-154B-426C-B97E-FF3B20FA3E7E",
+     {
+      "id": "55646E47-154B-426C-B97E-FF3B20FA3E7E",
+      "parentID": null,
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "C0D02D53-3205-4DB8-B601-CD1E0E7BD1AA"
+         }
+        }
+       }
+      }
+     },
+     "9A59493E-D26C-4A80-AEB2-F8023FCD984B",
+     {
+      "id": "9A59493E-D26C-4A80-AEB2-F8023FCD984B",
+      "parentID": "3FA6F853-E302-4C08-8A9D-833ED9946AD7",
+      "childrenIds": [],
+      "title": "Name 17",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/38",
+        "savedTitle": "Page 40"
+       }
+      }
+     },
+     "2FFA3079-A972-4406-9854-D4E681CB3416",
+     {
+      "id": "2FFA3079-A972-4406-9854-D4E681CB3416",
+      "parentID": "64C6508A-A5C2-48F1-9564-FCDDD540F9B8",
+      "childrenIds": [],
+      "title": null,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/32",
+        "savedTitle": "Page 34"
+       }
+      }
+     },
+     "2C8832BC-F712-4DDE-9610-9C506791921C",
+     {
+      "id": "2C8832BC-F712-4DDE-9610-9C506791921C",
+      "parentID": "85A66F42-3E34-4640-837A-9B441F4EAE0F",
+      "childrenIds": [],
+      "title": "Name 18",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/39",
+        "savedTitle": "Page 41"
+       }
+      }
+     },
+     "9B555EA5-92AF-40BF-9678-535E2BD5B69F",
+     {
+      "id": "9B555EA5-92AF-40BF-9678-535E2BD5B69F",
+      "parentID": "3FA6F853-E302-4C08-8A9D-833ED9946AD7",
+      "childrenIds": [],
+      "title": "Name 19",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/40",
+        "savedTitle": "Page 42"
+       }
+      }
+     },
+     "1AFC6791-2FEB-4B9D-B365-B70976C9F896",
+     {
+      "id": "1AFC6791-2FEB-4B9D-B365-B70976C9F896",
+      "parentID": "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+      "childrenIds": [],
+      "title": "Name 20",
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/41",
+        "savedTitle": "Page 43"
+       }
+      }
+     }
+    ],
+    "spaces": [
+     "thebrowser.company.defaultPersonalSpaceID",
+     {
+      "id": "thebrowser.company.defaultPersonalSpaceID",
+      "title": "Personal",
+      "profile": {
+       "default": true
+      },
+      "customInfo": {
+       "iconType": {
+        "emoji_v2": "🧠",
+        "emoji": 129504
+       },
+       "windowTheme": {
+        "background": {
+         "single": {
+          "_0": {
+           "style": {
+            "color": {
+             "_0": {
+              "blendedGradient": {
+               "_0": {
+                "overlayColors": [
+                 {
+                  "green": 0,
+                  "red": 0,
+                  "blue": 0,
+                  "alpha": 0,
+                  "colorSpace": "extendedSRGB"
+                 },
+                 {
+                  "green": 0.4912475347518921,
+                  "red": 0.3779330253601074,
+                  "blue": 0.5320021510124207,
+                  "alpha": 1,
+                  "colorSpace": "extendedSRGB"
+                 }
+                ],
+                "translucencyStyle": "light",
+                "wheel": {
+                 "analogous": {}
+                },
+                "modifiers": {
+                 "intensityFactor": 0.7869215745192307,
+                 "noiseFactor": 0,
+                 "overlay": "grain"
+                },
+                "baseColors": [
+                 {
+                  "green": 0.4041288197040558,
+                  "red": 0.40031713247299194,
+                  "blue": 0.5372623801231384,
+                  "alpha": 1,
+                  "colorSpace": "extendedSRGB"
+                 },
+                 {
+                  "green": 0.3971371650695801,
+                  "red": 0.49800199270248413,
+                  "blue": 0.536182701587677,
+                  "alpha": 1,
+                  "colorSpace": "extendedSRGB"
+                 }
+                ]
+               }
+              }
+             }
+            }
+           },
+           "isVibrant": true,
+           "contentOverBackgroundAppearance": "dark"
+          }
+         }
+        },
+        "primaryColorPalette": {
+         "tintedLight": {
+          "colorSpace": "extendedSRGB",
+          "green": 0.9367741942405701,
+          "blue": 0.9530521035194397,
+          "red": 0.936314582824707,
+          "alpha": 1
+         },
+         "midTone": {
+          "colorSpace": "extendedSRGB",
+          "green": 0.5867739915847778,
+          "blue": 0.6923313736915588,
+          "red": 0.5837689638137817,
+          "alpha": 1
+         },
+         "shadedDark": {
+          "colorSpace": "extendedSRGB",
+          "green": 0.33445149660110474,
+          "blue": 0.44465941190719604,
+          "red": 0.33129698038101196,
+          "alpha": 1
+         },
+         "shaded": {
+          "colorSpace": "extendedSRGB",
+          "green": 0.4041288197040558,
+          "blue": 0.5372623801231384,
+          "red": 0.40031713247299194,
+          "alpha": 1
+         }
+        }
+       }
+      },
+      "containerIDs": [
+       "pinned",
+       "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+       "unpinned",
+       "thebrowser.company.defaultPersonalSpaceUnpinnedContainerID"
+      ],
+      "newContainerIDs": [
+       {
+        "pinned": {}
+       },
+       "thebrowser.company.defaultPersonalSpacePinnedContainerID",
+       {
+        "unpinned": {
+         "_0": {
+          "shared": {}
+         }
+        }
+       },
+       "thebrowser.company.defaultPersonalSpaceUnpinnedContainerID"
+      ]
+     },
+     "A61023FB-CCED-4C2E-8072-200F9312DB16",
+     {
+      "id": "A61023FB-CCED-4C2E-8072-200F9312DB16",
+      "title": "Money",
+      "profile": {
+       "default": true
+      },
+      "customInfo": {
+       "iconType": {
+        "emoji": 128176,
+        "emoji_v2": "💰"
+       },
+       "windowTheme": {
+        "background": {
+         "single": {
+          "_0": {
+           "contentOverBackgroundAppearance": "light",
+           "style": {
+            "color": {
+             "_0": {
+              "blendedGradient": {
+               "_0": {
+                "wheel": {
+                 "analogous": {}
+                },
+                "translucencyStyle": "light",
+                "overlayColors": [
+                 {
+                  "alpha": 0,
+                  "green": 0,
+                  "blue": 0,
+                  "red": 0,
+                  "colorSpace": "extendedSRGB"
+                 },
+                 {
+                  "alpha": 1,
+                  "green": 0.9071203470230103,
+                  "blue": 0.38245466351509094,
+                  "red": 0.4806128740310669,
+                  "colorSpace": "extendedSRGB"
+                 }
+                ],
+                "modifiers": {
+                 "overlay": "grain",
+                 "intensityFactor": 0.0006948617788461539,
+                 "noiseFactor": 0
+                },
+                "baseColors": [
+                 {
+                  "alpha": 1,
+                  "green": 0.9099058508872986,
+                  "blue": 0.5843827128410339,
+                  "red": 0.20351433753967285,
+                  "colorSpace": "extendedSRGB"
+                 },
+                 {
+                  "alpha": 1,
+                  "green": 0.8972973823547363,
+                  "blue": 0.9040012955665588,
+                  "red": 0.21980729699134827,
+                  "colorSpace": "extendedSRGB"
+                 }
+                ]
+               }
+              }
+             }
+            }
+           },
+           "isVibrant": true
+          }
+         }
+        },
+        "primaryColorPalette": {
+         "shaded": {
+          "red": -0.38497161865234375,
+          "green": 0.8467977643013,
+          "blue": 0.33840322494506836,
+          "alpha": 1,
+          "colorSpace": "extendedSRGB"
+         },
+         "midTone": {
+          "red": -0.38497161865234375,
+          "green": 0.8467977643013,
+          "blue": 0.33840322494506836,
+          "alpha": 1,
+          "colorSpace": "extendedSRGB"
+         },
+         "shadedDark": {
+          "red": -0.1562574803829193,
+          "green": 0.40146076679229736,
+          "blue": 0.16257697343826294,
+          "alpha": 1,
+          "colorSpace": "extendedSRGB"
+         },
+         "tintedLight": {
+          "red": 0.783880352973938,
+          "green": 0.971996009349823,
+          "blue": 0.866992175579071,
+          "alpha": 1,
+          "colorSpace": "extendedSRGB"
+         }
+        }
+       }
+      },
+      "containerIDs": [
+       "pinned",
+       "73446232-7D85-4C89-964C-2DD49BDD4DBF",
+       "unpinned",
+       "62464B16-321D-49FE-A619-2E5F2E7C0520"
+      ],
+      "newContainerIDs": [
+       {
+        "pinned": {}
+       },
+       "73446232-7D85-4C89-964C-2DD49BDD4DBF",
+       {
+        "unpinned": {
+         "_0": {
+          "shared": {}
+         }
+        }
+       },
+       "62464B16-321D-49FE-A619-2E5F2E7C0520"
+      ]
+     },
+     "F5FABBAF-72C9-4E97-A717-86B7584C54D0",
+     {
+      "id": "F5FABBAF-72C9-4E97-A717-86B7584C54D0",
+      "title": "Treks",
+      "profile": {
+       "default": true
+      },
+      "customInfo": {
+       "iconType": {
+        "emoji_v2": "🥾",
+        "emoji": 129406
+       },
+       "windowTheme": {
+        "background": {
+         "single": {
+          "_0": {
+           "contentOverBackgroundAppearance": "light",
+           "isVibrant": true,
+           "style": {
+            "color": {
+             "_0": {
+              "blendedGradient": {
+               "_0": {
+                "modifiers": {
+                 "intensityFactor": 0.4108698918269231,
+                 "overlay": "grain",
+                 "noiseFactor": 0
+                },
+                "wheel": {
+                 "analogous": {}
+                },
+                "baseColors": [
+                 {
+                  "blue": 0.5843826532363892,
+                  "alpha": 1,
+                  "colorSpace": "extendedSRGB",
+                  "red": 0.2035146951675415,
+                  "green": 0.9099058508872986
+                 },
+                 {
+                  "blue": 0.9040012955665588,
+                  "alpha": 1,
+                  "colorSpace": "extendedSRGB",
+                  "red": 0.2198074758052826,
+                  "green": 0.8972974419593811
+                 }
+                ],
+                "overlayColors": [
+                 {
+                  "blue": 0,
+                  "alpha": 0,
+                  "colorSpace": "extendedSRGB",
+                  "red": 0,
+                  "green": 0
+                 },
+                 {
+                  "blue": 0.38245484232902527,
+                  "alpha": 1,
+                  "colorSpace": "extendedSRGB",
+                  "red": 0.480613112449646,
+                  "green": 0.9071203470230103
+                 }
+                ],
+                "translucencyStyle": "light"
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        },
+        "primaryColorPalette": {
+         "midTone": {
+          "alpha": 1,
+          "blue": 0.33840304613113403,
+          "red": -0.38497164845466614,
+          "green": 0.8467978239059448,
+          "colorSpace": "extendedSRGB"
+         },
+         "tintedLight": {
+          "alpha": 1,
+          "blue": 0.8669922351837158,
+          "red": 0.7838805317878723,
+          "green": 0.971996009349823,
+          "colorSpace": "extendedSRGB"
+         },
+         "shaded": {
+          "alpha": 1,
+          "blue": 0.33840304613113403,
+          "red": -0.38497164845466614,
+          "green": 0.8467978239059448,
+          "colorSpace": "extendedSRGB"
+         },
+         "shadedDark": {
+          "alpha": 1,
+          "blue": 0.1625768542289734,
+          "red": -0.1562574803829193,
+          "green": 0.40146082639694214,
+          "colorSpace": "extendedSRGB"
+         }
+        }
+       }
+      },
+      "containerIDs": [
+       "pinned",
+       "B76DAE68-81A2-415D-A2BC-476352772724",
+       "unpinned",
+       "79040CDA-B9B9-4E71-A3B8-3EBEDD9A00BA"
+      ],
+      "newContainerIDs": [
+       {
+        "pinned": {}
+       },
+       "B76DAE68-81A2-415D-A2BC-476352772724",
+       {
+        "unpinned": {
+         "_0": {
+          "shared": {}
+         }
+        }
+       },
+       "79040CDA-B9B9-4E71-A3B8-3EBEDD9A00BA"
+      ]
+     },
+     "C0D02D53-3205-4DB8-B601-CD1E0E7BD1AA",
+     {
+      "id": "C0D02D53-3205-4DB8-B601-CD1E0E7BD1AA",
+      "title": "BrainIvy",
+      "profile": {
+       "default": true
+      },
+      "customInfo": {
+       "iconType": {
+        "emoji_v2": "💼",
+        "emoji": 128188
+       }
+      },
+      "containerIDs": [
+       "pinned",
+       "5117F626-0228-42AD-B770-41C40F99BF06",
+       "unpinned",
+       "55646E47-154B-426C-B97E-FF3B20FA3E7E"
+      ],
+      "newContainerIDs": [
+       {
+        "pinned": {}
+       },
+       "5117F626-0228-42AD-B770-41C40F99BF06",
+       {
+        "unpinned": {
+         "_0": {
+          "shared": {}
+         }
+        }
+       },
+       "55646E47-154B-426C-B97E-FF3B20FA3E7E"
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

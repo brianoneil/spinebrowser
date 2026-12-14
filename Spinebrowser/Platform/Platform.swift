@@ -234,8 +234,37 @@ struct MacWindowConfigurator: NSViewRepresentable {
 }
 #endif
 
+extension Platform {
+    /// Selects everything in the text field that has the keyboard, the way Edit ▸ Select All does.
+    @MainActor
+    static func selectAllInFocusedField() {
+        #if os(macOS)
+        NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
+        #else
+        UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
+        #endif
+    }
+}
+
 extension View {
     func pointerLift() -> some View { modifier(PointerLift()) }
+
+    /// Follows the top edge of the software keyboard, in screen coordinates. Nil while it's away,
+    /// and always on the Mac. For the few views that sit where the keyboard comes up: the layout
+    /// ignores the keyboard's safe area, so they step clear of it themselves.
+    func keyboardTop(_ top: Binding<CGFloat?>) -> some View {
+        #if os(iOS)
+        onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+            withAnimation(.easeOut(duration: 0.25)) { top.wrappedValue = frame.flatMap { $0.height > 0 ? $0.minY : nil } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.25)) { top.wrappedValue = nil }
+        }
+        #else
+        self
+        #endif
+    }
 
     /// A tooltip under the Mac's pointer: the control's name and its shortcut.
     func pointerHelp(_ text: String) -> some View {

@@ -11,6 +11,10 @@
 		5B0000000000000000000015 /* RevenueCatUI in Frameworks */ = {isa = PBXBuildFile; productRef = 5B0000000000000000000013 /* RevenueCatUI */; };
 		5B000000000000000000002C /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = 5B000000000000000000002A /* RevenueCat */; };
 		5B000000000000000000002D /* RevenueCatUI in Frameworks */ = {isa = PBXBuildFile; productRef = 5B000000000000000000002B /* RevenueCatUI */; };
+		5B00000000000000000000A3 /* SpineSync in Frameworks */ = {isa = PBXBuildFile; productRef = 5B00000000000000000000A1 /* SpineSync */; };
+		5B00000000000000000000A4 /* SpineSync in Frameworks */ = {isa = PBXBuildFile; productRef = 5B00000000000000000000A2 /* SpineSync */; };
+		5B00000000000000000000B3 /* SpineImport in Frameworks */ = {isa = PBXBuildFile; productRef = 5B00000000000000000000B1 /* SpineImport */; };
+		5B00000000000000000000B4 /* SpineImport in Frameworks */ = {isa = PBXBuildFile; productRef = 5B00000000000000000000B2 /* SpineImport */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -30,6 +34,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
+				Spinebrowser-Device.entitlements,
 				Spinebrowser.entitlements,
 			);
 			target = 5B0000000000000000000021 /* Spine Mac */;
@@ -55,6 +60,8 @@
 			files = (
 				5B0000000000000000000014 /* RevenueCat in Frameworks */,
 				5B0000000000000000000015 /* RevenueCatUI in Frameworks */,
+				5B00000000000000000000A3 /* SpineSync in Frameworks */,
+				5B00000000000000000000B3 /* SpineImport in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -64,6 +71,8 @@
 			files = (
 				5B000000000000000000002C /* RevenueCat in Frameworks */,
 				5B000000000000000000002D /* RevenueCatUI in Frameworks */,
+				5B00000000000000000000A4 /* SpineSync in Frameworks */,
+				5B00000000000000000000B4 /* SpineImport in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -109,6 +118,8 @@
 			packageProductDependencies = (
 				5B0000000000000000000012 /* RevenueCat */,
 				5B0000000000000000000013 /* RevenueCatUI */,
+				5B00000000000000000000A1 /* SpineSync */,
+				5B00000000000000000000B1 /* SpineImport */,
 			);
 			productName = Spinebrowser;
 			productReference = 5B0000000000000000000001 /* Spinebrowser.app */;
@@ -133,6 +144,8 @@
 			packageProductDependencies = (
 				5B000000000000000000002A /* RevenueCat */,
 				5B000000000000000000002B /* RevenueCatUI */,
+				5B00000000000000000000A2 /* SpineSync */,
+				5B00000000000000000000B2 /* SpineImport */,
 			);
 			productName = Spine;
 			productReference = 5B0000000000000000000022 /* Spine.app */;
@@ -167,6 +180,8 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				5B0000000000000000000011 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */,
+				5B00000000000000000000A0 /* XCLocalSwiftPackageReference "Packages/SpineSync" */,
+				5B00000000000000000000B0 /* XCLocalSwiftPackageReference "Packages/SpineImport" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5B0000000000000000000005 /* Products */;
@@ -265,6 +280,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 3YUUX4PHL7;
 				ENABLE_PREVIEWS = YES;
+				CODE_SIGN_ENTITLEMENTS = "Spinebrowser/Spinebrowser-Device.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Spinebrowser/Spinebrowser.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Spinebrowser/Info.plist;
@@ -295,6 +311,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 3YUUX4PHL7;
 				ENABLE_PREVIEWS = YES;
+				CODE_SIGN_ENTITLEMENTS = "Spinebrowser/Spinebrowser-Device.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Spinebrowser/Spinebrowser.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Spinebrowser/Info.plist;
@@ -411,6 +428,17 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		5B00000000000000000000A0 /* XCLocalSwiftPackageReference "Packages/SpineSync" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/SpineSync;
+		};
+		5B00000000000000000000B0 /* XCLocalSwiftPackageReference "Packages/SpineImport" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/SpineImport;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		5B0000000000000000000011 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -442,6 +470,26 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 5B0000000000000000000011 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
 			productName = RevenueCatUI;
+		};
+		5B00000000000000000000A1 /* SpineSync */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5B00000000000000000000A0 /* XCLocalSwiftPackageReference "Packages/SpineSync" */;
+			productName = SpineSync;
+		};
+		5B00000000000000000000A2 /* SpineSync */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5B00000000000000000000A0 /* XCLocalSwiftPackageReference "Packages/SpineSync" */;
+			productName = SpineSync;
+		};
+		5B00000000000000000000B1 /* SpineImport */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5B00000000000000000000B0 /* XCLocalSwiftPackageReference "Packages/SpineImport" */;
+			productName = SpineImport;
+		};
+		5B00000000000000000000B2 /* SpineImport */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5B00000000000000000000B0 /* XCLocalSwiftPackageReference "Packages/SpineImport" */;
+			productName = SpineImport;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

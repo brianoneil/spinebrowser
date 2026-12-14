@@ -94,6 +94,10 @@ struct PageCard: View {
                 }
             }
         }
+        .overlay {
+            // A folder or a Pair has nowhere to go in a window, and the page mustn't take its text.
+            if store.drag?.onlyMovesInPinned == true { LineDragShield() }
+        }
         .animation(.easeOut(duration: 0.15), value: store.drag)
         .clipShape(shape)
         .overlay {

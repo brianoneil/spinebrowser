@@ -116,6 +116,8 @@ struct SpaceEditor: View {
                         .foregroundStyle(p.textSecondary)
                 }
 
+                SpaceProfileSection(spaceID: spaceID)
+
                 if store.spaces.count > 1 {
                     Rectangle().fill(p.line).frame(height: 1)
                     Button {

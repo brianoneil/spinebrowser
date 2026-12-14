@@ -1,4 +1,5 @@
 import RevenueCat
+import SpineSync
 import SwiftUI
 #if os(macOS)
 import AppKit
@@ -33,6 +34,11 @@ struct SettingsView: View {
         }
         .frame(width: 640, height: 680)
         .background(p.desk)
+        .sheet(isPresented: Bindable(store).isImportOpen) {
+            ImportSheet()
+                .environment(store)
+                .environment(\.palette, p)
+        }
         #else
         GeometryReader { safe in
             SettingsSheet(insets: safe.safeAreaInsets)
@@ -149,11 +155,15 @@ private struct SettingsSpread: View {
                 TabsSection().alignmentGuide(.firstSection) { $0[.top] }
                 PrivacySection()
                 ProSection()
+                SyncSection()
             }
             .frame(width: columns.left, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 28) {
                 AppearanceSection().alignmentGuide(.firstSection) { $0[.top] }
+                SearchSection()
+                LinksSection()
+                ImportSection()
                 ExtensionsSection()
                 AboutSection()
                 Colophon()
@@ -169,12 +179,16 @@ private struct SettingsStack: View {
             SettingsTitle()
             TabsSection()
             AppearanceSection()
+            SearchSection()
             #if os(macOS)
             DefaultBrowserSection()
             #endif
+            LinksSection()
+            ImportSection()
             PrivacySection()
             ExtensionsSection()
             ProSection()
+            SyncSection()
             AboutSection()
             Colophon()
         }
@@ -331,6 +345,80 @@ private struct AppearanceSection: View {
     }
 }
 
+/// Where the command bar's searches go.
+private struct SearchSection: View {
+    @Environment(BrowserStore.self) private var store
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        SettingsSection(title: "Search") {
+            Menu {
+                Picker("Search with", selection: Binding(
+                    get: { store.settings.searchEngine },
+                    set: { engine in store.updateSettings { $0.searchEngine = engine } }
+                )) {
+                    ForEach(SearchEngine.allCases) { engine in
+                        Text(engine.label).tag(engine)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: {
+                HStack(spacing: 16) {
+                    Text("Search with").font(.body).foregroundStyle(p.text)
+                    Spacer(minLength: 0)
+                    Text(store.settings.searchEngine.label)
+                        .font(.body)
+                        .foregroundStyle(p.textSecondary)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(p.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .modifier(RowChrome())
+            .accessibilityLabel("Search with")
+            .accessibilityValue(store.settings.searchEngine.label)
+
+            if store.settings.searchEngine == .custom {
+                customTemplate
+            }
+        }
+    }
+
+    private var customTemplate: some View {
+        let template = store.settings.customSearchTemplate
+        let works = SearchEngine.isValidTemplate(template)
+        return VStack(alignment: .leading, spacing: 8) {
+            TextField("https://example.com/search?q=%s", text: Binding(
+                get: { store.settings.customSearchTemplate },
+                set: { text in store.updateSettings { $0.customSearchTemplate = text } }
+            ))
+            .font(.body)
+            .foregroundStyle(p.text)
+            .noAutocapitalization()
+            .autocorrectionDisabled()
+            .doneSubmitLabel()
+            .padding(.vertical, 12)
+            .padding(.horizontal, 16)
+            .background(p.sunken, in: Capsule())
+            .accessibilityLabel("Search address")
+
+            Text(works
+                 ? "%s stands for what you type."
+                 : "Use an http or https address with %s where your search goes. Until then Spine searches with DuckDuckGo.")
+                .font(.footnote)
+                .foregroundStyle(p.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .modifier(RowChrome())
+    }
+}
+
 private struct PrivacySection: View {
     @Environment(BrowserStore.self) private var store
 
@@ -349,6 +437,141 @@ private struct PrivacySection: View {
 }
 
 /// Chrome extensions: the ones added, each with a switch, and the way to more.
+/// Where links from other apps land: rules of "what the link contains" and a Space.
+private struct LinksSection: View {
+    @Environment(BrowserStore.self) private var store
+    @Environment(\.palette) private var p
+    @State private var text = ""
+    @State private var spaceID: UUID?
+    @State private var note: String?
+
+    private var chosenSpaceID: UUID { spaceID.flatMap { store.library.space(id: $0)?.id } ?? store.activeSpace.id }
+
+    var body: some View {
+        let library = store.library
+        SettingsSection(title: "Links") {
+            if library.linkRules.isEmpty {
+                Text("A rule sends links from other apps to one Space. Say meet.google.com and Work, and Meet links open in Work.")
+                    .font(.footnote)
+                    .foregroundStyle(p.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .modifier(RowChrome())
+            }
+            ForEach(library.linkRules) { rule in
+                ruleRow(rule)
+            }
+            addRow
+            Text("Matches the address and path, in any case. The first rule that fits wins. Links you open inside Spine stay where they are.")
+                .font(.footnote)
+                .foregroundStyle(p.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 10)
+        }
+    }
+
+    private func ruleRow(_ rule: LinkRule) -> some View {
+        let space = store.library.space(id: rule.spaceID)
+        let place = space.map { "\($0.emoji) \($0.name)" } ?? "a Space that's gone"
+        return HStack(spacing: 8) {
+            Text("\(rule.match) → \(place)")
+                .font(.body)
+                .foregroundStyle(p.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                store.library.removeLinkRule(rule.id)
+            } label: {
+                Image(systemName: "minus.circle")
+                    .font(.system(size: 17))
+                    .foregroundStyle(p.textSecondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove rule: \(rule.match) to \(space?.name ?? "a Space that's gone")")
+        }
+        .padding(.vertical, 2)
+        .modifier(RowChrome(padding: 0))
+        .contextMenu {
+            Button("Remove", systemImage: "trash", role: .destructive) { store.library.removeLinkRule(rule.id) }
+        }
+    }
+
+    private var addRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Link contains", text: $text)
+                .textFieldStyle(.plain)
+                .font(.body)
+                .foregroundStyle(p.text)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+                #endif
+                .submitLabel(.done)
+                .onSubmit(add)
+                .onChange(of: text) { note = nil }
+                .frame(minHeight: 44)
+                .accessibilityLabel("Link contains")
+                .accessibilityHint("For example meet.google.com or github.com/acme")
+            HStack(spacing: 12) {
+                // A menu with its own label: the system picker stacks the emoji over the name on iOS.
+                Menu {
+                    ForEach(store.spaces) { space in
+                        Button("\(space.emoji) \(space.name)") { spaceID = space.id }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(store.space(id: chosenSpaceID).map { "\($0.emoji) \($0.name)" } ?? "Space")
+                            .lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
+                    }
+                    .font(.body)
+                    .foregroundStyle(p.accentStrong)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Opens in")
+                .accessibilityValue(store.space(id: chosenSpaceID)?.name ?? "")
+                Spacer(minLength: 0)
+                Button("Add", action: add)
+                    .disabled(LinkRouting.cleaned(text).isEmpty)
+                    .frame(minHeight: 44)
+            }
+            if let note {
+                Text(note).font(.footnote).foregroundStyle(p.textSecondary)
+            }
+        }
+        .modifier(RowChrome())
+    }
+
+    private func add() {
+        guard !LinkRouting.cleaned(text).isEmpty else { return }
+        if store.library.addLinkRule(match: text, spaceID: chosenSpaceID) != nil {
+            text = ""
+            note = nil
+        } else {
+            note = "A rule already uses that text."
+        }
+    }
+}
+
+/// Bringing in Spaces, tabs and history from Arc.
+private struct ImportSection: View {
+    @Environment(BrowserStore.self) private var store
+
+    var body: some View {
+        SettingsSection(title: "Coming from Arc") {
+            ActionRow(
+                title: "Bring in from Arc…",
+                detail: "Your Spaces, Favorites, Pinned tabs and folders, tab names and history. Nothing in Arc changes."
+            ) {
+                store.isImportOpen = true
+            }
+        }
+    }
+}
+
 private struct ExtensionsSection: View {
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
@@ -426,11 +649,119 @@ private struct ProSection: View {
     }
 }
 
+/// Pro. Spaces, kept tabs and history in the customer's own iCloud, and every install's open tabs.
+private struct SyncSection: View {
+    @Environment(BrowserStore.self) private var store
+    @Environment(ProStore.self) private var pro
+    @Environment(\.palette) private var p
+    @State private var isConfirmingRemoval = false
+    @State private var isRemoving = false
+    @State private var removalNote: String?
+
+    private var isOn: Bool { store.settings.syncsWithICloud && pro.isPro }
+
+    var body: some View {
+        let sync = store.library.sync
+        SettingsSection(title: "Sync") {
+            ToggleRow(
+                title: "Sync with iCloud",
+                detail: "Spaces, Essentials, Pinned and history follow you to every Mac, iPhone and iPad on your Apple Account. Open tabs show up on the others.",
+                isOn: Binding(
+                    get: { isOn },
+                    set: { on in
+                        if on {
+                            pro.requirePro { store.updateSettings { $0.syncsWithICloud = true } }
+                        } else {
+                            store.updateSettings { $0.syncsWithICloud = false }
+                        }
+                    }
+                ),
+                isLocked: !pro.isPro
+            )
+            if isOn {
+                let status = Self.describe(sync.status)
+                ValueRow(title: "Status", value: status.value, detail: status.detail)
+                ActionRow(title: "Sync now", detail: Self.devices(sync.otherDevices)) { sync.syncNow() }
+            }
+            if isOn || removalNote != nil {
+                removeRow(sync)
+            }
+        }
+    }
+
+    private func removeRow(_ sync: SyncService) -> some View {
+        Button {
+            isConfirmingRemoval = true
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Remove from iCloud…")
+                    .font(.body)
+                    .foregroundStyle(p.danger)
+                Text(isRemoving
+                     ? "Removing…"
+                     : removalNote ?? "Deletes what Spine keeps in iCloud and turns sync off here. This \(Platform.deviceName) keeps everything.")
+                    .font(.footnote)
+                    .foregroundStyle(p.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isRemoving)
+        .modifier(RowChrome())
+        .confirmationDialog("Remove Spine's data from iCloud?", isPresented: $isConfirmingRemoval, titleVisibility: .visible) {
+            Button("Remove from iCloud", role: .destructive) {
+                isRemoving = true
+                Task {
+                    do {
+                        store.updateSettings { $0.syncsWithICloud = false }
+                        try await sync.removeFromICloud()
+                        removalNote = "Removed. Sync is off on this \(Platform.deviceName)."
+                    } catch {
+                        removalNote = "iCloud didn't answer. Check your connection and try again."
+                    }
+                    isRemoving = false
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your Spaces, tabs and history stay on this \(Platform.deviceName). Devices that still have sync on upload theirs again.")
+        }
+    }
+
+    private static func describe(_ status: SyncService.Status) -> (value: String, detail: String?) {
+        switch status {
+        case .off, .starting: ("Connecting…", nil)
+        case .syncing: ("Syncing…", nil)
+        case .upToDate(let date): ("Up to date", "Last synced \(date.formatted(.relative(presentation: .named))).")
+        case .noAccount:
+            ("No iCloud", Platform.isMac
+                ? "Sign in with your Apple Account in System Settings, and turn on iCloud for Spine."
+                : "Sign in with your Apple Account in Settings, and turn on iCloud for Spine.")
+        case .failed(let message): ("Paused", "\(message) Spine tries again on its own.")
+        }
+    }
+
+    private static func devices(_ devices: [RemoteDevice]) -> String {
+        guard !devices.isEmpty else { return "No other devices yet. Turn on sync in Spine on your others." }
+        let names = devices.map(\.tabs.name).formatted(.list(type: .and))
+        return "Syncing with \(names)."
+    }
+}
+
 private struct AboutSection: View {
+    @Environment(BrowserStore.self) private var store
+    @Environment(ProStore.self) private var pro
+
     var body: some View {
         SettingsSection(title: "About") {
             ValueRow(title: "Version", value: Self.version)
-            ValueRow(title: "Your data", value: "On this \(Platform.deviceName)", detail: "No accounts and no telemetry.")
+            if store.settings.syncsWithICloud && pro.isPro {
+                ValueRow(title: "Your data", value: "Here and in your iCloud", detail: "End-to-end encrypted. No accounts and no telemetry.")
+            } else {
+                ValueRow(title: "Your data", value: "On this \(Platform.deviceName)", detail: "No accounts and no telemetry.")
+            }
         }
     }
 
@@ -463,7 +794,7 @@ private struct Colophon: View {
 
 // MARK: - Rows
 
-private struct SettingsSection<Content: View>: View {
+struct SettingsSection<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
 
@@ -481,7 +812,7 @@ private struct SettingsSection<Content: View>: View {
     }
 }
 
-private struct Hairline: View {
+struct Hairline: View {
     @Environment(\.palette) private var p
 
     var body: some View {
@@ -490,10 +821,12 @@ private struct Hairline: View {
 }
 
 /// A row sits on the paper: 14pt above and below, a hairline under it.
-private struct RowChrome: ViewModifier {
+struct RowChrome: ViewModifier {
+    var padding: CGFloat = 14
+
     func body(content: Content) -> some View {
         content
-            .padding(.vertical, 14)
+            .padding(.vertical, padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .bottom) { Hairline() }
     }
@@ -672,7 +1005,8 @@ private struct ClearDataRow: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This signs you out of every site and empties your history and the archive. Open tabs stay and reload fresh.")
+            Text("This signs you out of every site and empties your history and the archive. Open tabs stay and reload fresh."
+                 + (store.settings.syncsWithICloud ? " History clears on your other devices too." : ""))
         }
     }
 }

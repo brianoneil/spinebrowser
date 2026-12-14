@@ -71,7 +71,7 @@ Zen-style Workspaces, simplified for phone:
 - Horizontal swipe on the sidebar (left screen) to switch spaces; switching swaps the tab list instantly, no reloads.
 - Default: two spaces ("Personal", "Work") created at onboarding; max 8.
 - Per-space: pinned tabs, today tabs, theme. Favorites/Essentials are global (visible in every space).
-- **Out of MVP:** profile/container binding (per-space cookie isolation). Deferred — see §10. MVP uses a single cookie jar.
+- **Profiles.** A Space can have its own cookies and sign-ins: see §4.18. Until you make one, every Space shares the one cookie jar.
 
 ### 4.2 Three-tier tabs (P0)
 
@@ -136,6 +136,12 @@ Arc's Cmd-T, reimagined for touch:
 - **Ranking.** After the top hit, open tabs lead, so you switch instead of duplicating. A command whose name contains what you typed as one run ("set" → Settings) outranks tabs that only match letter by letter, and it outranks the web-search fallback. History matches follow, the sites you visit most first; they need what you typed as one run, since letters scattered through a long history match everything. Return runs the top result.
 - **Visits count when you go somewhere.** A link, back or forward, or an address you typed counts as a visit. A tab reloading its page at launch doesn't. Each page keeps its visit count, first and last visit, and its last ten visit times, and recent visits weigh more, so a site you open daily beats one you opened fifty times last year. One visit isn't a habit: Frequent needs two. The search engine never counts as Frequent.
 - **Clipboard.** iOS can tell whether the clipboard holds a link without reading it, so the row shows with no alert. Tapping it reads the link, and iOS may ask once to allow pasting.
+- **You choose the engine.** Settings has one row for it, **Search with**. The default is DuckDuckGo, so nothing changes until you pick another.
+- **Typing a search goes to that engine.** Whatever isn't an address becomes a search, and the **Search “…”** row opens the same results.
+- **Custom takes an address with `%s`.** Spine puts what you typed where `%s` is. The address has to be http or https. Empty, missing `%s` or not an address: Spine searches with DuckDuckGo until it works, and the footnote under the field says so.
+- **Queries are encoded as you'd expect.** A space is `%20`, `+` is `%2B` and `&` is `%26`, so "c++ & rust" reaches the engine as one question.
+- **The engine never completes and never counts as Frequent.** Every search would otherwise make it your top site. This holds for whichever engine is chosen, and for a custom address it holds for that address's host. Switching engines frees the old one: a visit to duckduckgo.com counts as any site would. On Google, google.com stays out of Frequent and completion for the same reason (docs.google.com and mail.google.com are other sites, and count).
+- **Local to the device.** The engine doesn't sync. Saved settings from an older build load with DuckDuckGo, and an engine a newer build adds reads as DuckDuckGo here.
 - Design: Paper page **Modes v2**, boards 05 (Glance & command bar) and 14 (history & completion: the empty bar, then typing "nyt").
 
 ### 4.6 Glance (P1)
@@ -189,7 +195,7 @@ Reader sets the article in New York on its own paper, and it takes the shape of 
 
 The habits you set once. Settings take the inner display: the Spine and the page step aside, and the system column keeps one control, Back, in the same spot as the browser's Back. Open it from the command bar (type "set", or pick **Settings**).
 
-**Layout.** On the open display the sheet is a two-page spread whose gutter is the crease. Each column is measured from the `.division` reserved region (left column ends 38pt before it, right column starts 26pt after it), so the spread holds unchanged when the Duo bends into a book. Left page: title, Tabs, Privacy, Pro. Right page: Appearance, About and a colophon. The left page runs taller than the open display, so the sheet scrolls; at rest Pro's label and first row show above the fold. Where there's no room for a spread (the cover, open upright) the same sections stack in one scrolling column. Settings stay open through fold and unfold.
+**Layout.** On the open display the sheet is a two-page spread whose gutter is the crease. Each column is measured from the `.division` reserved region (left column ends 38pt before it, right column starts 26pt after it), so the spread holds unchanged when the Duo bends into a book. Left page: title, Tabs, Privacy, Pro. Right page: Appearance, Search, Links, Coming from Arc, Extensions, About and a colophon. The left page runs taller than the open display, so the sheet scrolls; at rest Pro's label and first row show above the fold. Where there's no room for a spread (the cover, open upright) the same sections stack in one scrolling column. Settings stay open through fold and unfold.
 
 | Section | Control | Default | What it does |
 |---|---|---|---|
@@ -197,6 +203,9 @@ The habits you set once. Settings take the inner display: the Spine and the page
 | Tabs | **Unload idle tabs** | On | Off keeps every tab's web view in memory. |
 | Appearance | **Theme** Match system · Day · Night | Match system | Day and Night override the system appearance for the whole app, web content included. |
 | Appearance | **True black at night** (Pro) | Off | At night the desk goes #000. Disabled while the theme is Day. Free, the row wears a Pro mark and the switch opens the paywall; a purchase made there turns it on. If Pro lapses, the desk returns to its night tone and the setting stays saved. |
+| Search | **Search with** DuckDuckGo · Google · Bing · Kagi · Ecosia · Perplexity · Custom | DuckDuckGo | Picks the engine for anything typed in the command bar that isn't an address. The row is a menu, since seven choices don't fit a segmented control. Custom opens a field for your own address, with a footnote: "%s stands for what you type." Until the address works, the footnote says so and Spine searches with DuckDuckGo. |
+| Links | **Link contains** · Space menu · **Add** | No rules | Adds a rule: links from other apps whose host and path contain the text open in that Space. Empty, it says what a rule does, with an example. |
+| Links | **Remove** on a rule | — | Takes the rule out. Links it caught open in the Space you're in again. |
 | Privacy | **Block trackers and ads** | On | Adds or removes the bundled rule list on every web view and reloads the pages on screen. The footnote quotes how many domains the list blocks, counted from the bundled file. |
 | Privacy | **Clear browsing data…** | — | Madder, behind a confirmation. Clears what §4.8 lists, then says so in place: "Cleared. Sites will ask you to sign in again." |
 | Pro | **Get Spine Pro…** · **Restore purchases** | — | Shown to free customers. Get Spine Pro opens the RevenueCat paywall, and its footnote quotes the store's own prices. Restore brings back a purchase made with the same Apple Account and says so in place when it finds none. |
@@ -260,12 +269,143 @@ The same browser, with a pointer and a menu bar. Everything above holds on the M
 - **Copy.** "This Mac"; the divider reads "Even split"; the colophon says "Made for the page".
 - Design: Paper page **Mac — no fold** (01 window with the Sidebar · 02 Spines · 03 the Pair · 04 command bar and Glance · 05 Settings · 06 pointer and right-click · 07 app icon).
 
+### 4.14 Folders in Pinned
+
+Pinned can hold folders, and folders can hold folders. Arc has them, and a Space with thirty pinned tabs needs them.
+
+- **A folder is one line of Pinned.** It sits among the tabs wherever you put it. Its tabs keep their order, and an empty folder stays: it's a placeholder, as in Arc.
+- **In the Sidebar a folder opens in place.** Tap the row and what it holds steps in below it, 18pt a level, three levels deep. The mark fills with ink and leans open. Closed, the row shows its count.
+- **In Spines and the Rail a folder is one item.** The Rail shows the folder mark in a tab's slot. Spines shows the mark, the name down the spine, and the count at its foot.
+- **Tap it and its card comes out.** The Rail gave up names to fit, and a folder gives them back for one pick. The card lists what the folder holds by name, with folders inside it opening in place. It shows ten rows, then scrolls.
+- **The folder is the card's tab.** The folder's slot turns to paper and runs straight into the card, one sheet, like the tab on a file folder. There's never a doubt which folder a card belongs to. It's the rule the Spine already has: the tab on screen joins the page, and an open folder joins its card. In Spines the whole spine is the tab.
+- **The card stays on screen.** Its top lines up with the folder. Near the foot of the window it rides up, and the tab joins it lower down its edge. With a keyboard up it stands on the keyboard.
+- **Pick a tab and the card goes back.** The folder that holds the page on screen then sits on paper, joined to the page, with the page's icon on its corner. So you can see where you are without opening anything.
+- **Tap away, tap the tab, or press Escape to close.** No scrim: nothing is lost by leaving. The strip stays live, so tapping another folder slides the same sheet over to it.
+- **Filing.** Long-press a tab: **Move to folder**, **New folder with this tab**, **Move out of** its folder. Or drag a tab or a link onto a folder. Hold it there a moment and the card opens, so it can go a level down. Drop a filed tab on Pinned to take it back out. A Today tab filed in a folder is pinned on the way in.
+- **Making and naming.** **New folder** is in the command bar, on the Pinned label's menu, and on every tab's menu. A new folder arrives ready to be named. Long-press a folder: **Rename**, **New folder inside**, **Move to the top of Pinned**, **Remove folder, keep its tabs**. Return or tapping away keeps a name; Escape puts the old one back.
+- **Removing a folder never closes a tab.** What it held moves up a level, to where the folder sat.
+- **Keyboard.** With a card out, ↑ and ↓ move through its rows, → and ← open and close a folder, Return picks. ⌘1–⌘8 and ⌃Tab count the tabs in folders that are open in the Sidebar, and skip closed ones.
+- **Motion.** The slot turns to paper first. Then the card pours out of it on the Spine's spring, growing up, down and out together, and its rows follow a beat apart. Closing takes the same path back, faster. A tab landing in a folder makes its mark nod once. Reduce Motion swaps all of it for one crossfade.
+- **Night.** The card is the raised surface with a hairline edge and no shadow.
+- **Sync.** With Pro, folders travel with the tabs in them: name, nesting and order. Which folders are open stays a habit of each device. See [sync.md](sync.md).
+- Design: Paper page **Folders in the Spine** (the four ways a folder could open, and the four ways to tie the card to its folder).
+
+### 4.15 Tab names
+
+A tab can carry a name of your own, and it sticks. The page can retitle itself all it likes; your name stays. Arc has this, and twenty of the tabs in a typical Arc import wear one.
+
+- **Rename.** Long-press a tab: **Rename**. The title becomes a field in place, the way a folder's name does. The whole title is selected, so typing replaces it. Return or tapping away keeps it; Escape puts things back.
+- **A name left empty hands the title back.** Clear the field and the page's own title shows again. A tab with a name of its own also offers **Use the page’s title** on its menu.
+- **Saying nothing changes nothing.** Return on a title you didn't touch doesn't pin the page's title as a name. The tab keeps following the page.
+- **Pinned and Today, not Essentials.** Essentials show as icons alone, so there's no title to type into. A tab with no address has nothing to name yet. Neither offers Rename.
+- **In a folder's card** the row is the field, the same as in the Sidebar. Folders closed above the tab open first, so its row is there to type in.
+- **From Spines and the Rail** there's nowhere to type. Rename slides the Sidebar over the page with the row ready, folders opened down to it. If the tab's folder card is out, the card's row is the field and the Sidebar stays put.
+- **Command bar.** **Rename tab** names the tab on screen, when it can be named.
+- **Naming ends when you leave it.** Picking another tab, switching Space, or putting the Sidebar or the card away keeps what was typed. Closing the tab, or the tab going to the archive, drops it.
+- **The name goes everywhere the title does.** Rows, spines, the Rail's tooltips, VoiceOver labels, the command bar's search and its results, the Pair, Reader's header. A closed or shelved tab goes to the archive under its name.
+- **History keeps the page's title.** The history is a record of the web, not of how you filed it.
+- **Sync.** The name syncs with the tab, later edit wins: see [sync.md](sync.md).
+
+### 4.16 Bookmarklets
+
+A bookmarklet is a script you keep in the Spine and run on the page in front. Arc has them, and the one you pinned there (it checks a response header and shows an alert) comes over with the import.
+
+- **A kept tab whose address is a `javascript:` link is a bookmarklet.** It lives in Essentials, Pinned or a folder, like any kept tab. It never lives in Today: there's no page for it to be.
+- **Tap it and the script runs on the page in the focused window.** It runs in the page's own world, as if you'd typed it in the address bar, so it sees what the page sees. With a Pair, it runs in the window you last touched. With no page on screen (a blank new tab) nothing runs.
+- **It never opens.** The windows, the Spine and the Sidebar stay as they were. A folder's card goes back, as after any pick. It never counts as a visit, never takes a window, never becomes the tab that steps in when you close one, and never joins a Pair.
+- **A small sign that it ran.** Its icon swells and flushes with the accent for a beat, and on iOS you feel a light tap. Reduce Motion drops the swell and keeps the flush.
+- **The icon is a tile with curly braces.** No site to take an icon from, and no letter to borrow. Until you name it, it's called **Bookmarklet**. VoiceOver reads the name, then "bookmarklet".
+- **Keeping one takes a decision.** Drop a `javascript:` link on Essentials, Pinned or a folder. Or paste one into the command bar: it offers one row, **Keep as a bookmarklet**, which pins it in the current Space.
+- **Typing a script address runs nothing.** Browsers block it because people get tricked into pasting scripts, and Spine does too. The command bar doesn't search for it or go to it. The only thing it offers is to keep it.
+- **Long-press a bookmarklet.** **Run**, **Move to Essentials** or **Move to Pinned**, **Move to folder**, **Move to space**, **Remove bookmarklet**. No Unpin (it can't live in Today, so removing it is the only way out) and no Pair items.
+- **⌘1–⌘8 land on it and run it.** ⌃Tab steps past it: it's not a place you can be.
+- **Alerts show.** A page's own `alert`, `confirm` and `prompt` open as a dialog over the window, which is what a bookmarklet that reports with an alert needs.
+- **Sync.** A bookmarklet is an ordinary kept tab, so it syncs as one. An install from before bookmarklets lists it as a pinned tab with no icon and can't run it.
+- **Archive and ⇧⌘T.** Removing a bookmarklet, or deleting its Space, doesn't put it on the shelf or in the tabs ⇧⌘T can bring back.
+- **Extensions don't see it.** It's not in an extension's tab list.
+
+### 4.17 Link rules
+
+A link you open in another app lands in the Space it belongs to. Arc calls this Air Traffic Control. In Spine it's a short list of rules: "links containing meet.google.com open in Work."
+
+- **A rule is some text and a Space.** The text is looked for, in any case, in the link's host and path. `meet.google.com` catches every Meet link; `github.com/acme` catches one organisation's. The scheme, query and anchor never count. The first rule that fits wins, in the order the list shows.
+- **A matching link opens as a new tab in that Space.** The window moves there and the new tab is the one on screen, with focus, not the tab you last had open in that Space. The page you were on waits where it was. A Pair on screen goes to the Spine, as it does for any new tab.
+- **No rule fits, nothing changes.** The link opens in the Space you're in, as it did before. A blank tab still waiting for an address takes it, unless the rule moves you to another Space: then the blank tab goes and the link gets a tab of its own there.
+- **Only links from outside are routed.** Links you tap inside a page, addresses typed in the command bar and tabs you move by hand stay where you put them.
+- **Rules go with their Space.** Delete a Space, or lose it to another device's sync, and its rules go too. Rules stay on the device that made them: sync doesn't carry them, so a Mac and an iPad can route differently.
+- **Making one in Settings.** The **Links** section lists each rule as "text → 🗂️ Space". Remove a rule with the minus beside it, or touch and hold (right-click on the Mac) for **Remove**. To add one, type what the link contains, pick a Space, and press **Add**. Text a rule already uses is refused, since the first rule would always win. A pasted address loses its `https://`.
+- **Making one from the page you're on.** Open the command bar on any page and pick **Always open example.com links in Work**. It names the site without its `www.` and the Space you're in, and it's offered only while no rule covers that site.
+- **Where Settings shows it.** On the open display Links sits on the right page, after Appearance. Stacked, and in the Mac's settings window, it follows Appearance (on the Mac, the Browser row too). It shows on every device: rules do their work wherever Spine is the default browser.
+
+### 4.18 Profiles
+
+A Space can have its own cookies and sign-ins. Work signs in to one Google account, Personal to another, and both stay signed in at once. Arc and Zen both have it.
+
+- **A profile is a set of website data.** Cookies, sign-ins, local storage and caches. Each Space uses one. Everyone starts on **Main**, the one cookie jar the browser has always had, so nobody is signed out by updating, and if you never touch Profiles nothing changes.
+- **Pick it in the Space editor.** The Profile row sits under Binding: a menu with Main, your other profiles, and **New profile…**, which makes one, puts the Space on it and names it in place. On a profile other than Main the menu also has **Rename** and **Delete profile…**. The footnote says what a profile is, and that switching reloads the Space's tabs and starts their back history over.
+- **A tab uses its Space's profile.** Essentials belong to no Space, so they always use Main. In a Pair each window uses its own tab's profile, so two accounts can sit side by side. A Glance uses the profile of the tab it came from.
+- **Switching rebuilds the page.** Change a Space's profile, move a tab to a Space on another profile, or move a tab into or out of Essentials, and its page is made again under the new profile. It reloads at the address it was on. Its back history starts over, because a page's history can't cross profiles.
+- **Keeping a Glance across profiles loads fresh.** A Glance kept in a window whose Space is on another profile can't take its live page along. The tab loads the link under its own profile instead.
+- **Sign-in windows keep their opener's profile.** A page a site opens with `window.open` (OAuth, passkeys) shares the profile of the page that opened it, so the sign-in can report back, even when its tab lands in a Space on another profile. It moves to its own Space's profile the next time its page is rebuilt or reloaded from scratch.
+- **Deleting a profile removes its data.** Its sign-ins, cookies and site data are deleted for good, after a confirmation that says so. Its Spaces move to Main and reload there. Main can't be renamed or deleted.
+- **Clear browsing data clears every profile.** Main's, every other profile's, and any a deleted profile left on disk.
+- **Extensions run in every profile.** One extension controller serves every page. Content scripts run in every page whatever its profile, and an extension's popup, options page and background worker run on Main. `chrome.storage` is one store per extension, shared across profiles. `chrome.cookies` sees Main, plus the profiles of open tabs.
+- **Profiles stay on the device.** Cookies don't sync, so neither do profiles or which profile a Space uses. A Space synced from another device arrives on Main. Sync keeps each Space's profile when it rebuilds the Space list, including when it matches a Space here to one already in iCloud.
+- **Free.** Profiles aren't Pro.
+- **The Spine doesn't show profiles.** Which profile a Space is on shows in the Space editor and nowhere else, so the strip, Spines and Rail look as they did.
+- Design: Paper page **Coming from Arc**, board "Arc parity — what came with it" (tab names, bookmarklets, order by hand, Search and Links, Profiles).
+
+### 4.19 Reordering Pinned and Essentials
+
+Nothing in Pinned or Essentials stays where it first landed unless you want it to. Drag it where it goes, or use the menu.
+
+- **Drag anything in Pinned.** Tabs, Pairs and folders all pick up, in the Sidebar and in a folder's card. A Pair moves as one line. A folder takes everything in it along.
+- **Rows part where it will land.** Over the top or bottom of a row, the rows open a gap and an accent rule with a ring at its head shows the place. Over the middle of a folder, the folder lights up instead, and the drop files it inside, as before. Below an open folder's name is the head of what it holds.
+- **Drop it next to itself and nothing changes.** No rule shows where a drop wouldn't move anything.
+- **A folder can't go inside itself.** Over its own folders, the drop is refused.
+- **Today tabs pin on the way in.** Drop one anywhere in Pinned and it's pinned right there. So is a Pair from Today, both its tabs. A tab from another Space comes over to this one.
+- **Links land where you drop them.** A link dragged from a page onto a row is kept at that spot. Dropped on the Pinned label or the empty space around it, it goes to the end, as before.
+- **Essentials reorder too.** Drop on the left half of an icon to go in front of it, the right half to go behind. A Pinned or Today tab dropped there becomes an Essential in that spot. Folders and Pairs stay in Pinned.
+- **Today keeps its own order.** Most recent first. It doesn't take drops.
+- **Folders and Pairs don't open in a window.** Drag one over a page and the drop is refused.
+- **Without dragging.** Long-press a Pinned tab, an Essential, a Pair or a folder: **Move up** and **Move down** step it one place within where it sits. VoiceOver offers the same two actions on every row.
+- **Motion.** Rows make room on the Spine's spring, and the rule fades in. A light tap when something lands. Reduce Motion swaps the spring for a short ease.
+- **In Spines and the Rail.** Unchanged for now: drag a tab onto a folder to file it, hold to open its card, then reorder inside the card.
+- **Sync.** Order syncs with the tabs and folders it belongs to: see [sync.md](sync.md).
+
+### 4.20 Coming from Arc
+
+One sheet brings an Arc browser over: Spaces, Favorites, Pinned tabs and folders, the names you gave tabs, history, the archive, link rules and the search engine. Nothing changes until the last tap, and running it again only adds what's new. The plan, and what Arc keeps where, is in [arc-import.md](arc-import.md).
+
+- **Ways in.** Settings ▸ **Coming from Arc** ▸ **Bring in from Arc…**, in its own section after Links. Or "Bring in from Arc" in the command bar, which "import" finds too.
+- **Start.** On a Mac with Arc on it, **Choose Arc's folder…** opens the Mac's own panel on Library ▸ Application Support ▸ Arc, with one button: **Use this folder**. The grant covers this one read; Spine keeps nothing, so it asks again next time. Reading copies Arc's history first, so the sheet says "Reading Arc's folder…" for a moment. A folder with no Arc data says so in a sentence and stays on this screen.
+- **No folder to read.** On iPhone and iPad, and on a Mac without Arc, the button is **Use an export file…**: the Markdown from Arc ▸ Settings ▸ Export data, or a copy of StorableSidebar.json sent over by AirDrop. The Mac offers it too, as **Use an export file instead…**. The export has no tab names, history or archive.
+- **Passwords stay where they are.** The sheet says how to move them: export from Arc, import into the Passwords app.
+- **Found in Arc.** A switch for each Space, with its emoji, what it brings ("27 tabs, 8 folders"), and where it lands: "Joins your Personal" or "A new Space". The cloth chip opens the seven bindings. A new Space starts on the cloth nearest its Arc colour by hue that no other Space wears; a grey Space, or one with no colour, is Graphite. A Space joining one you have keeps its own cloth unless you pick another.
+- **And with them.** Favorites ("3 tabs become Essentials"), History ("898 pages, kept in Personal ▾", with a menu of Spaces), Archive, **Search with Google** (only when Arc's engine is one Spine knows and isn't the one you use now), Link rules, and Favorites from another Arc profile, which starts off. A row with nothing in it doesn't show. A footnote counts anything that couldn't be read.
+- **Eight Spaces is the most.** New Spaces past it start off, and their switch stays off until another is.
+- **It's all here.** The sheet says what came over in numbers, and the window is already on the first Space that came in. Arc's extensions follow, each with **Add**, which opens its Chrome Web Store page in a new tab and puts the sheet away. One you already have says "Added". If something goes wrong, the sheet says what in a sentence and nothing changes.
+
+**How it merges**
+
+- **Spaces join by name**, ignoring case and the space around it. Arc's Personal goes into Spine's Personal and takes Arc's emoji. The rest are new.
+- **Arc's order holds.** Tabs and folders stay interleaved, folders nest, and empty folders stay. What comes in lands after what the Space already has.
+- **No duplicates.** An address already in Essentials isn't added to Essentials again. An address pinned anywhere in a Space's Pinned, folders included, isn't pinned there again. Two tabs with one address in Arc both come in: they're yours.
+- **Names come too.** A tab you renamed in Arc keeps that name; the page's saved title comes as its title. A `javascript:` tab comes in as a bookmarklet.
+- **Split views become Pairs.** The first two panes pin in place as a Pair; any others come in as tabs beside it. A bookmarklet is never half a Pair.
+- **Favorites.** The default profile's become Essentials. Another profile's, if you switch them on, go into a folder called Favorites in the first Space that comes in.
+- **History** goes to one Space: the first that comes in, or the one you pick. Pages that Space already has are skipped, and history keeps its newest 3,000 pages, every Space's together.
+- **Archive.** Each archived tab keeps its date and goes back to the Space its Arc Space became.
+- **Link rules** come in when they name a Space that's coming in. Arc's "most recent Space" rule is what Spine does already, so it's dropped.
+- **Running it twice is safe.** ArcImport.json, beside the rest of Spine's state, remembers what each Arc Space, folder, tab, archived tab and rule became. A second run adds only what's new in Arc. Something you deleted or moved after an import never comes back, and a Space you deleted stays out of the list.
+- **Profiles.** A new Space that was on one of Arc's other profiles gets a Spine profile of the same name, made if it isn't there, so its sign-ins stay apart here as they did. Arc's default profile is Main. Sign-ins themselves don't come over.
+- Design: Paper page **Coming from Arc**, board "Import — Bring in from Arc".
+
 ### Explicitly out of MVP
 
 - AI features (Browse for Me, summaries, smart archive)
 - Boosts / per-site customization
 - Easels / Notes / capture
-- Profiles / container isolation
 - Sync across devices
 - Extensions
 
@@ -387,13 +527,14 @@ Paper file **Spinebrowser** (https://app.paper.design/file/01M7FY98GFMEZV8Y6CCC1
 
 ## 10. Post-MVP roadmap (ordered)
 
-1. **Profiles / per-space data isolation** (Zen container-binding equivalent) — the #1 Arc/Zen differentiator deferred from MVP.
-2. **Sync** (end-to-end encrypted; iCloud-first).
+1. **Profiles / per-space data isolation** (Zen container-binding equivalent). Built: §4.18.
+2. **Sync** (end-to-end encrypted; iCloud-first). Built as a Pro feature: see [sync.md](sync.md).
 3. **Boosts** (per-site appearance tweaks — tint, fonts, element zap; no JS injection initially).
 4. **AI assist** (on-device page summaries; opt-in "Browse for Me"-style answers).
 5. **Capture/Easel-lite** (live region capture that links back to source).
-6. **Link routing rules** (Arc Air Traffic Control: domain → space).
+6. **Link routing rules** (Arc Air Traffic Control: domain → space). Built: §4.17.
 7. **macOS** — the native Mac target (§4.13), shipped with the iPad release through universal purchase.
+8. **Import from Arc** — Spaces, Favorites, Pinned folders, names and history. Built: §4.20 and [arc-import.md](arc-import.md).
 
 ---
 
