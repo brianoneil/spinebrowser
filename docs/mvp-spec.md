@@ -394,6 +394,7 @@ Paper file **Spinebrowser** (https://app.paper.design/file/01M7FY98GFMEZV8Y6CCC1
 5. **Capture/Easel-lite** (live region capture that links back to source).
 6. **Link routing rules** (Arc Air Traffic Control: domain → space).
 7. **macOS** — the native Mac target (§4.13), shipped with the iPad release through universal purchase.
+8. **Import from Arc** — Spaces, Favorites, Pinned folders, names and history. Needs Pinned folders and custom tab names first: see [arc-import.md](arc-import.md).
 
 ---
 
