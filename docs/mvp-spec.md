@@ -353,7 +353,7 @@ A Space can have its own cookies and sign-ins. Work signs in to one Google accou
 - **Profiles stay on the device.** Cookies don't sync, so neither do profiles or which profile a Space uses. A Space synced from another device arrives on Main. Sync keeps each Space's profile when it rebuilds the Space list, including when it matches a Space here to one already in iCloud.
 - **Free.** Profiles aren't Pro.
 - **The Spine doesn't show profiles.** Which profile a Space is on shows in the Space editor and nowhere else, so the strip, Spines and Rail look as they did.
-- Design: no Paper board yet. The Profile row uses the editor's own section label, capsule field and footnote.
+- Design: Paper page **Coming from Arc**, board "Arc parity — what came with it" (tab names, bookmarklets, order by hand, Search and Links, Profiles).
 
 ### 4.19 Reordering Pinned and Essentials
 
