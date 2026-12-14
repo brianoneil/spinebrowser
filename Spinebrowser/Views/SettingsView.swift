@@ -508,16 +508,24 @@ private struct LinksSection: View {
                 .accessibilityLabel("Link contains")
                 .accessibilityHint("For example meet.google.com or github.com/acme")
             HStack(spacing: 12) {
-                Picker("Opens in", selection: Binding(get: { chosenSpaceID }, set: { spaceID = $0 })) {
+                // A menu with its own label: the system picker stacks the emoji over the name on iOS.
+                Menu {
                     ForEach(store.spaces) { space in
-                        Text("\(space.emoji) \(space.name)").tag(space.id)
+                        Button("\(space.emoji) \(space.name)") { spaceID = space.id }
                     }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(store.space(id: chosenSpaceID).map { "\($0.emoji) \($0.name)" } ?? "Space")
+                            .lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
+                    }
+                    .font(.body)
+                    .foregroundStyle(p.accentStrong)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                // The menu's label is the Space's emoji and name on one line, however narrow the column.
-                .fixedSize()
                 .accessibilityLabel("Opens in")
+                .accessibilityValue(store.space(id: chosenSpaceID)?.name ?? "")
                 Spacer(minLength: 0)
                 Button("Add", action: add)
                     .disabled(LinkRouting.cleaned(text).isEmpty)
