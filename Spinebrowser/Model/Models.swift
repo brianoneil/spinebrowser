@@ -21,6 +21,8 @@ struct BrowserTab: Identifiable, Codable, Equatable {
     /// Letter-tile color used until the site's real icon loads.
     var tileHex: UInt32?
     var glyph: String?
+    /// The Pinned folder this tab is filed in. Nil at the top of Pinned, and in every other tier.
+    var folderID: UUID?
 
     var host: String? {
         guard let host = url?.host() else { return nil }
@@ -38,6 +40,21 @@ struct Space: Identifiable, Codable, Equatable {
     var name: String
     var emoji: String
     var binding: SpaceBinding
+}
+
+/// A folder in a Space's Pinned. Folders nest, and a tab points at the folder it's filed in.
+struct TabFolder: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var name: String
+    var spaceID: UUID
+    /// The folder this one sits in. Nil at the top of Pinned.
+    var parentID: UUID?
+    /// The tab this folder sits just above, among the tabs beside it. Nil puts it after them.
+    var beforeTabID: UUID?
+    /// Open in the Sidebar, and as a subfolder in another folder's card.
+    var isOpen = false
+
+    static let untitled = "New folder"
 }
 
 struct ArchivedTab: Identifiable, Codable, Equatable {
@@ -75,15 +92,17 @@ struct TabPair: Identifiable, Codable, Equatable {
     var split: Double?
 }
 
-/// One line of the Spine: a tab, or a Pair standing in for its two tabs.
+/// One line of the Spine: a tab, a Pair standing in for its two tabs, or a folder of Pinned tabs.
 enum SpineEntry: Identifiable {
     case tab(BrowserTab)
     case pair(TabPair)
+    case folder(TabFolder)
 
     var id: UUID {
         switch self {
         case .tab(let tab): tab.id
         case .pair(let pair): pair.id
+        case .folder(let folder): folder.id
         }
     }
 }

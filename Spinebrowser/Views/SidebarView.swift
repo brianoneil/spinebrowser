@@ -9,20 +9,34 @@ struct SidebarView: View {
     @Environment(\.palette) private var p
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.spineTopInset) private var spineTopInset
+    /// The software keyboard's top edge, and the foot of the list, while a folder is being named.
+    @State private var keyboardTop: CGFloat?
+    @State private var listFoot: CGFloat = 0
 
     var body: some View {
         let space = store.activeSpace
         let binding = space.binding
+        // A folder named low in the list would sit under the keyboard, so the list makes room.
+        let covered = store.renamingFolderID == nil ? 0 : keyboardTop.map { max(0, listFoot - $0) } ?? 0
         VStack(alignment: .leading, spacing: SpineMetrics.sectionGap) {
             header(space)
             essentials(binding)
-            ScrollView {
-                VStack(alignment: .leading, spacing: SpineMetrics.sectionGap) {
-                    pinned(space)
-                    today(space)
+            ScrollViewReader { scroller in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: SpineMetrics.sectionGap) {
+                        pinned(space)
+                        today(space)
+                    }
+                    .padding(.bottom, covered)
+                }
+                .scrollIndicators(.hidden)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { listFoot = $0 }
+                .onChange(of: covered) { _, covered in
+                    guard covered > 0, let folderID = store.renamingFolderID else { return }
+                    withAnimation(Motion.spring(reduce: reduceMotion)) { scroller.scrollTo(folderID, anchor: .center) }
                 }
             }
-            .scrollIndicators(.hidden)
+            .keyboardTop($keyboardTop)
             commandField(binding)
         }
         .padding(.top, SpineMetrics.sidebarTop + spineTopInset)
@@ -122,6 +136,13 @@ struct SidebarView: View {
                 SectionLabel(text: "Pinned", color: space.binding.secondary(p))
                     .padding(.horizontal, SpineMetrics.rowInset)
                     .padding(.bottom, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .contextMenu {
+                        Button("New folder", systemImage: "folder.badge.plus") {
+                            withAnimation(Motion.spring(reduce: reduceMotion)) { store.newFolder() }
+                        }
+                    }
                 if entries.isEmpty { PinPlaceholder() }
                 ForEach(entries) { row($0, binding: space.binding) }
             }
@@ -160,6 +181,7 @@ struct SidebarView: View {
             switch entry {
             case .tab(let tab): TabRow(tab: tab, binding: binding)
             case .pair(let pair): PairRow(pair: pair, binding: binding)
+            case .folder(let folder): FolderRow(folder: folder, binding: binding)
             }
         }
         .transition(.spineRow(shelving: store.isShelving(entry), reduceMotion: reduceMotion))
@@ -434,6 +456,7 @@ struct TabMenu: View {
         }
 
         if tab.tier != .essential {
+            TabFolderMenu(tab: tab)
             let others = store.spaces.filter { $0.id != tab.spaceID }
             if !others.isEmpty {
                 Menu("Move to space", systemImage: "arrow.right.square") {

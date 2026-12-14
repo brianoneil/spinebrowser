@@ -180,6 +180,9 @@ struct RootView: View {
                 store.unloadIdleTabs()
             }
         }
+        #if DEBUG
+        .task { await DebugFlags.stage(store) }
+        #endif
         #if os(macOS) && DEBUG
         .task { await DebugSnapshot.captureAfterDelay() }
         #endif

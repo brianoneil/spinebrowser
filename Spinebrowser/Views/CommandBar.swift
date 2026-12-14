@@ -282,6 +282,7 @@ struct CommandResult: Identifiable {
         case reader(UUID)
         case editSpace
         case newSpace
+        case newFolder
     }
 
     let id: String
@@ -733,6 +734,10 @@ enum CommandModel {
         if store.spaces.count < Library.maximumSpaces {
             commands.append(CommandResult(id: "new-space", kind: .newSpace, title: "New space", symbol: "plus.square.on.square"))
         }
+        commands.append(CommandResult(
+            id: "new-folder", kind: .newFolder, title: "New folder", subtitle: "In \(store.activeSpace.name)’s Pinned",
+            symbol: "folder.badge.plus"
+        ))
         if !store.isPair {
             commands.append(CommandResult(id: "spine-sidebar", kind: .spine(.sidebar), title: "Spine: Sidebar", symbol: "sidebar.left"))
             commands.append(CommandResult(id: "spine-spines", kind: .spine(.spines), title: "Spine: Spines", symbol: "books.vertical"))
@@ -783,6 +788,7 @@ enum CommandModel {
         case .reader(let id): store.toggleReader(id)
         case .editSpace: store.editSpace()
         case .newSpace: store.newSpace()
+        case .newFolder: store.newFolder()
         }
     }
 

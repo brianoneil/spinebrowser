@@ -17,6 +17,8 @@ final class Library {
     private(set) var archive: [ArchivedTab] = []
     /// Two tabs that travel as one. Shared, so a Pair kept in one window waits in every Spine.
     private(set) var pairs: [TabPair] = []
+    /// Folders in Pinned, every Space's together. Shared, like the tabs they hold.
+    private(set) var folders: [TabFolder] = []
     /// Nil turns auto-archive off.
     private(set) var archiveAfterHours: Double? = 12
     private(set) var settings = BrowserSettings()
@@ -67,6 +69,9 @@ final class Library {
         } else {
             seed()
         }
+        #if DEBUG
+        if DebugFlags.seedsFolders, folders.isEmpty { seedDemoFolders() }
+        #endif
         sweepArchive()
         // Extensions start with the browser, not with the first page: their workers run either way.
         _ = extensions
@@ -87,16 +92,130 @@ final class Library {
     func pair(containing tabID: UUID) -> TabPair? { pairs.first { $0.tabIDs.contains(tabID) } }
 
     /// A space's Pinned and Today, with each Pair standing in once for its tabs, where its first tab sits.
+    /// Pinned is its top level only: a folder is one line, and `pinnedEntries` lists what it holds.
     func spineEntries(in spaceID: UUID) -> (pinned: [SpineEntry], today: [SpineEntry]) {
-        var seen = Set<UUID>()
-        func entries(_ list: [BrowserTab]) -> [SpineEntry] {
-            list.compactMap { tab in
-                guard let pair = pair(containing: tab.id) else { return .tab(tab) }
-                return seen.insert(pair.id).inserted ? .pair(pair) : nil
+        let anchors = pairAnchors(in: spaceID)
+        let today: [SpineEntry] = today(in: spaceID).compactMap { tab in
+            guard let pair = pair(containing: tab.id) else { return .tab(tab) }
+            return anchors[pair.id] == tab.id ? .pair(pair) : nil
+        }
+        return (pinnedEntries(in: spaceID, folder: nil, anchors: anchors), today)
+    }
+
+    /// The tab each Pair stands at in this space: the first of its tabs the Spine lists.
+    private func pairAnchors(in spaceID: UUID) -> [UUID: UUID] {
+        var anchors: [UUID: UUID] = [:]
+        for tab in tabs where tab.tier != .essential && tab.spaceID == spaceID {
+            guard let pair = pair(containing: tab.id), anchors[pair.id] == nil else { continue }
+            anchors[pair.id] = tab.id
+        }
+        return anchors
+    }
+
+    // MARK: Folder lookups
+
+    func folder(id: UUID?) -> TabFolder? { folders.first { $0.id == id } }
+
+    /// The folder a tab is filed in, if it still stands: Pinned tabs only, in the tab's own Space.
+    func home(of tab: BrowserTab) -> UUID? {
+        guard tab.tier == .pinned, let folder = folder(id: tab.folderID), folder.spaceID == tab.spaceID else { return nil }
+        return folder.id
+    }
+
+    /// The folder a folder sits in, if it still stands.
+    func parent(of folder: TabFolder) -> UUID? {
+        guard let parent = self.folder(id: folder.parentID), parent.spaceID == folder.spaceID,
+              parent.id != folder.id, !ancestors(of: parent).contains(folder.id) else { return nil }
+        return parent.id
+    }
+
+    /// The folders above this one, nearest first. Stops if the chain loops.
+    func ancestors(of folder: TabFolder) -> [UUID] {
+        var chain: [UUID] = []
+        var next = folder.parentID
+        while let id = next, id != folder.id, !chain.contains(id), let up = self.folder(id: id) {
+            chain.append(id)
+            next = up.parentID
+        }
+        return chain
+    }
+
+    /// The lines of a folder, or of the top of Pinned when `folderID` is nil. Tabs keep the order
+    /// they have in `tabs`; each folder sits above the tab it's anchored to, or after the tabs.
+    func pinnedEntries(in spaceID: UUID, folder folderID: UUID?) -> [SpineEntry] {
+        pinnedEntries(in: spaceID, folder: folderID, anchors: pairAnchors(in: spaceID))
+    }
+
+    private func pinnedEntries(in spaceID: UUID, folder folderID: UUID?, anchors: [UUID: UUID]) -> [SpineEntry] {
+        var waiting = folders.filter { $0.spaceID == spaceID && parent(of: $0) == folderID }
+        var lines: [SpineEntry] = []
+        for tab in pinned(in: spaceID) where home(of: tab) == folderID {
+            lines += waiting.filter { $0.beforeTabID == tab.id }.map(SpineEntry.folder)
+            waiting.removeAll { $0.beforeTabID == tab.id }
+            if let pair = pair(containing: tab.id) {
+                if anchors[pair.id] == tab.id { lines.append(.pair(pair)) }
+            } else {
+                lines.append(.tab(tab))
             }
         }
-        let pinned = entries(pinned(in: spaceID))
-        return (pinned, entries(today(in: spaceID)))
+        return lines + waiting.map(SpineEntry.folder)
+    }
+
+    /// Every folder inside this one, at any depth, and the folder itself.
+    func folderTree(under folderID: UUID) -> Set<UUID> {
+        var tree: Set<UUID> = [folderID]
+        var grew = true
+        while grew {
+            grew = false
+            for folder in folders where !tree.contains(folder.id) {
+                if let up = parent(of: folder), tree.contains(up) {
+                    tree.insert(folder.id)
+                    grew = true
+                }
+            }
+        }
+        return tree
+    }
+
+    /// The tabs a folder holds, its subfolders' included.
+    func tabs(inFolder folderID: UUID) -> [BrowserTab] {
+        let tree = folderTree(under: folderID)
+        return tabs.filter { home(of: $0).map(tree.contains) == true }
+    }
+
+    /// The folders a tab sits in, outermost first. Empty for a tab at the top of Pinned.
+    func folderPath(of tabID: UUID) -> [UUID] {
+        guard let tab = tab(id: tabID), let home = home(of: tab), let folder = folder(id: home) else { return [] }
+        var path = [home]
+        var current = folder
+        while let up = parent(of: current), let next = self.folder(id: up), !path.contains(up) {
+            path.append(up)
+            current = next
+        }
+        return path.reversed()
+    }
+
+    /// A folder and the folders it sits in, outermost first.
+    func folderPath(ofFolder folderID: UUID) -> [UUID] {
+        guard let folder = folder(id: folderID) else { return [] }
+        var path = [folderID]
+        var current = folder
+        while let up = parent(of: current), let next = self.folder(id: up), !path.contains(up) {
+            path.append(up)
+            current = next
+        }
+        return path.reversed()
+    }
+
+    /// A Space's folders in the order the Spine lists them, each with how deep it sits.
+    func folderList(in spaceID: UUID) -> [(folder: TabFolder, depth: Int)] {
+        func walk(_ parentID: UUID?, depth: Int) -> [(TabFolder, Int)] {
+            pinnedEntries(in: spaceID, folder: parentID).flatMap { entry -> [(TabFolder, Int)] in
+                guard case .folder(let folder) = entry else { return [] }
+                return [(folder, depth)] + walk(folder.id, depth: depth + 1)
+            }
+        }
+        return walk(nil, depth: 0)
     }
 
     /// Every tab on screen in any window, and in windows that are closed for now but will come back.
@@ -237,6 +356,7 @@ final class Library {
         engine.discard(tabID)
         runtime[tabID] = nil
         forgetReader(tabID)
+        tabLeaves(tabID)
         tabs.removeAll { $0.id == tabID }
         extensions.tabClosed(tabID)
         reconcileWindows()
@@ -314,8 +434,11 @@ final class Library {
 
     func setTier(_ tier: TabTier, for tabID: UUID, spaceID fallbackSpace: UUID) {
         guard let i = tabs.firstIndex(where: { $0.id == tabID }) else { return }
+        tabLeaves(tabID)
         var tab = tabs.remove(at: i)
         tab.tier = tier
+        // A change of tier starts at the top: out of any folder.
+        tab.folderID = nil
         tab.lastActiveAt = .now
         switch tier {
         case .essential:
@@ -337,6 +460,9 @@ final class Library {
 
     func move(_ tabID: UUID, toSpace spaceID: UUID) {
         guard let i = tabs.firstIndex(where: { $0.id == tabID }), tabs[i].tier != .essential else { return }
+        // Folders belong to a Space, so the tab arrives at the top of Pinned.
+        tabLeaves(tabID)
+        tabs[i].folderID = nil
         tabs[i].spaceID = spaceID
         liveWindows.forEach { $0.tabMoved(tabID, to: spaceID) }
         scheduleSave()
@@ -377,6 +503,7 @@ final class Library {
             window.switchSpace(to: fallback)
         }
         tabs.filter { $0.spaceID == spaceID }.forEach(shelve)
+        folders.removeAll { $0.spaceID == spaceID }
         spaces.remove(at: index)
         reconcileWindows()
         scheduleSave()
@@ -384,16 +511,169 @@ final class Library {
 
     /// Something kept on Essentials or Pinned from a link. It won't load until it's opened,
     /// so the site is asked for its icon now.
-    func keep(_ url: URL, as tier: TabTier, spaceID: UUID) {
-        guard ["http", "https"].contains(url.scheme?.lowercased()), let host = url.host() else { return }
+    @discardableResult
+    func keep(_ url: URL, as tier: TabTier, spaceID: UUID) -> UUID? {
+        guard ["http", "https"].contains(url.scheme?.lowercased()), let host = url.host() else { return nil }
         let keptSpace = tier == .essential ? nil : spaceID
-        guard !tabs.contains(where: { $0.tier == tier && $0.spaceID == keptSpace && $0.url == url }) else { return }
+        if let kept = tabs.first(where: { $0.tier == tier && $0.spaceID == keptSpace && $0.url == url }) { return kept.id }
         let tab = BrowserTab(url: url, title: "", tier: .today, spaceID: spaceID)
         tabs.append(tab)
         setTier(tier, for: tab.id, spaceID: spaceID)
         let root = URL(string: "https://\(host)")
         let candidates = ["/apple-touch-icon.png", "/favicon.ico"].compactMap { URL(string: $0, relativeTo: root)?.absoluteURL }
         favicons.fetch(pageHost: host, aliases: [], candidates: candidates)
+        return tab.id
+    }
+
+    // MARK: Folders
+
+    /// A new folder in a Space's Pinned: inside `parentID`, above `beforeTabID`, or after everything.
+    @discardableResult
+    func addFolder(name: String = TabFolder.untitled, spaceID: UUID, parentID: UUID? = nil, beforeTabID: UUID? = nil) -> TabFolder {
+        let parent = folder(id: parentID).flatMap { $0.spaceID == spaceID ? $0.id : nil }
+        let folder = TabFolder(name: name, spaceID: spaceID, parentID: parent, beforeTabID: beforeTabID)
+        folders.append(folder)
+        scheduleSave()
+        return folder
+    }
+
+    func updateFolder(_ folderID: UUID, _ change: (inout TabFolder) -> Void) {
+        guard let i = folders.firstIndex(where: { $0.id == folderID }) else { return }
+        var next = folders[i]
+        change(&next)
+        next.name = next.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if next.name.isEmpty { next.name = folders[i].name }
+        guard next != folders[i] else { return }
+        folders[i] = next
+        scheduleSave()
+    }
+
+    /// Files a tab in a folder, after the tabs already there. Nil takes it out to the top of Pinned.
+    /// A tab that isn't Pinned yet is pinned on the way in.
+    func file(_ tabID: UUID, in folderID: UUID?) {
+        let target = folder(id: folderID)
+        guard folderID == nil || target != nil, let tab = tab(id: tabID) else { return }
+        let spaceID = target?.spaceID ?? tab.spaceID
+        guard let spaceID else { return }
+        if tab.tier != .pinned || tab.spaceID != spaceID {
+            if tab.tier != .essential, tab.spaceID != spaceID { move(tabID, toSpace: spaceID) }
+            setTier(.pinned, for: tabID, spaceID: spaceID)
+        }
+        guard let moving = self.tab(id: tabID), home(of: moving) != target?.id else { return }
+        tabLeaves(tabID)
+        guard let from = tabs.firstIndex(where: { $0.id == tabID }) else { return }
+        var filed = tabs.remove(at: from)
+        filed.folderID = target?.id
+        // After the last tab already there, so it lands at the foot of the folder.
+        let last = tabs.lastIndex { $0.tier == .pinned && $0.spaceID == spaceID && home(of: $0) == target?.id }
+        tabs.insert(filed, at: last.map { $0 + 1 } ?? min(from, tabs.count))
+        scheduleSave()
+    }
+
+    /// Moves a folder into another, or out to the top of Pinned. A folder can't go inside itself.
+    func moveFolder(_ folderID: UUID, into parentID: UUID?) {
+        guard let moving = folder(id: folderID) else { return }
+        if let parentID {
+            guard let parent = folder(id: parentID), parent.spaceID == moving.spaceID,
+                  !folderTree(under: folderID).contains(parentID) else { return }
+        }
+        updateFolder(folderID) { folder in
+            folder.parentID = parentID
+            folder.beforeTabID = nil
+        }
+    }
+
+    /// Deleting a folder keeps what it held: its tabs and folders move up a level, to where it sat.
+    func deleteFolder(_ folderID: UUID) {
+        guard let folder = folder(id: folderID) else { return }
+        let up = parent(of: folder)
+        let held = tabs.filter { home(of: $0) == folderID }
+        for i in folders.indices where folders[i].parentID == folderID {
+            folders[i].parentID = up
+            // It keeps its place among the tabs it travelled with, or takes the folder's own.
+            if folders[i].beforeTabID == nil { folders[i].beforeTabID = folder.beforeTabID }
+        }
+        folders.removeAll { $0.id == folderID }
+        if !held.isEmpty {
+            let ids = Set(held.map(\.id))
+            tabs.removeAll { ids.contains($0.id) }
+            let moved = held.map { tab in
+                var tab = tab
+                tab.folderID = up
+                return tab
+            }
+            tabs.insert(contentsOf: moved, at: landing(for: folder, in: up))
+        }
+        scheduleSave()
+    }
+
+    #if DEBUG
+    /// Test-only: a nested folder in the first Space, to look at without building one by hand.
+    private func seedDemoFolders() {
+        guard let space = spaces.first else { return }
+        let treks = addFolder(name: "Treks", spaceID: space.id)
+        func add(_ title: String, _ address: String, tile: UInt32, to folder: TabFolder) {
+            let tab = BrowserTab(url: URL(string: address), title: title, tier: .pinned, spaceID: space.id, tileHex: tile)
+            tabs.insert(tab, at: (tabs.lastIndex { $0.tier == .pinned }).map { $0 + 1 } ?? 0)
+            file(tab.id, in: folder.id)
+        }
+        let next = addFolder(name: "Trek - 2026", spaceID: space.id, parentID: treks.id)
+        add("Cotopaxi and Chimborazo", "https://www.ecuadorecoadventures.com", tile: 0x2F5D4A, to: next)
+        add("Six days, two climbers", "https://www.wetravel.com", tile: 0x1A73E8, to: next)
+        let last = addFolder(name: "Trek - 2025", spaceID: space.id, parentID: treks.id)
+        add("Trentino — Bus stops", "https://www.trentinotrasporti.it", tile: 0x2E6B8F, to: last)
+        add("Bookatrekking — Dashboard", "https://my.bookatrekking.com", tile: 0xE8582C, to: last)
+        add("Alta Via 2 — Hut to hut", "https://travelingmel.com", tile: 0x6A8F3A, to: last)
+        add("Basecamp Dolomites", "https://www.basecampdolomites.com", tile: 0x8C5A3C, to: last)
+        addFolder(name: "Trek - 2024", spaceID: space.id, parentID: treks.id)
+        let future = addFolder(name: "Future treks", spaceID: space.id, parentID: treks.id)
+        add("Rainbow Mountain", "https://www.flashpackerconnect.com", tile: 0xB0812B, to: future)
+        add("Mountains of the Moon", "https://worldexpeditions.com", tile: 0x5B4A8B, to: future)
+        let camping = addFolder(name: "Camping", spaceID: space.id)
+        add("Cosby Campground", "https://www.recreation.gov", tile: 0x446630, to: camping)
+        add("Free campsites", "https://freecampsites.net", tile: 0x765412, to: camping)
+        updateFolder(last.id) { $0.isOpen = true }
+    }
+    #endif
+
+    /// Where a deleted folder's tabs go in `tabs`: where the folder sat, or after the tabs beside it.
+    private func landing(for folder: TabFolder, in container: UUID?) -> Int {
+        if let anchor = folder.beforeTabID, let index = tabs.firstIndex(where: { $0.id == anchor }) { return index }
+        let beside = tabs.lastIndex { $0.tier == .pinned && $0.spaceID == folder.spaceID && home(of: $0) == container }
+        if let beside { return beside + 1 }
+        if let pinned = tabs.lastIndex(where: { $0.tier == .pinned }) { return pinned + 1 }
+        if let essential = tabs.lastIndex(where: { $0.tier == .essential }) { return essential + 1 }
+        return 0
+    }
+
+    /// A tab is about to leave its place. A folder sitting above it moves to the next tab down,
+    /// so it stays where it was.
+    private func tabLeaves(_ tabID: UUID) {
+        guard folders.contains(where: { $0.beforeTabID == tabID }), let tab = tab(id: tabID),
+              let spaceID = tab.spaceID else { return }
+        let container = home(of: tab)
+        let beside = pinned(in: spaceID).filter { home(of: $0) == container }
+        let next = beside.firstIndex { $0.id == tabID }.flatMap { beside.indices.contains($0 + 1) ? beside[$0 + 1].id : nil }
+        for i in folders.indices where folders[i].beforeTabID == tabID { folders[i].beforeTabID = next }
+    }
+
+    /// Drops what no longer stands: folders of a Space that's gone, parents that loop or left,
+    /// and tabs filed in a folder that isn't there.
+    private func tidyFolders() {
+        let spaceIDs = Set(spaces.map(\.id))
+        var next = folders.filter { spaceIDs.contains($0.spaceID) }
+        let known = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let tabIDs = Set(tabs.map(\.id))
+        for i in next.indices {
+            if let up = next[i].parentID, known[up]?.spaceID != next[i].spaceID || parent(of: next[i]) == nil {
+                next[i].parentID = nil
+            }
+            if let anchor = next[i].beforeTabID, !tabIDs.contains(anchor) { next[i].beforeTabID = nil }
+        }
+        if next != folders { folders = next }
+        for i in tabs.indices where tabs[i].folderID != nil && home(of: tabs[i]) == nil {
+            tabs[i].folderID = nil
+        }
     }
 
     // MARK: Pairs
@@ -524,6 +804,7 @@ final class Library {
         engine.discard(tab.id)
         runtime[tab.id] = nil
         forgetReader(tab.id)
+        tabLeaves(tab.id)
         tabs.removeAll { $0.id == tab.id }
         guard let url = tab.url else { return }
         archive.insert(
@@ -726,7 +1007,7 @@ final class Library {
             focusedPaneIndex: primary.focusedPaneIndex, spineState: primary.spineState,
             archiveAfterHours: archiveAfterHours, lastTabBySpace: primary.lastTabBySpace,
             settings: settings, pairs: pairs, shownPairID: primary.shownPairID,
-            windows: savedWindows
+            windows: savedWindows, folders: folders
         )
     }
 
@@ -749,6 +1030,8 @@ final class Library {
         archiveAfterHours = snapshot.archiveAfterHours
         settings = snapshot.settings ?? BrowserSettings()
         pairs = validPairs(snapshot.pairs ?? [])
+        folders = snapshot.folders ?? []
+        tidyFolders()
         savedWindows = snapshot.windows ?? [:]
         if savedWindows.isEmpty {
             unclaimedWindow = WindowSnapshot(
@@ -790,6 +1073,7 @@ final class Library {
         ]
         archive = []
         pairs = []
+        folders = []
         savedWindows = [:]
         unclaimedWindow = WindowSnapshot(
             panes: [Pane(tabID: kinfolk.id, spaceID: personal.id)], focusedPaneIndex: 0, spineState: .sidebar,
@@ -851,6 +1135,9 @@ extension Library {
             tabs.filter { $0.tier == .today && $0.spaceID.map { !spaceIDs.contains($0) } == true }.forEach(shelve)
         }
 
+        // Folders stay on this device for now. One whose Space or tabs went elsewhere settles here.
+        tidyFolders()
+
         let merged = visits.map {
             Visit(url: $0.url, title: $0.title, spaceID: $0.spaceID, visitCount: $0.visitCount,
                   firstVisitedAt: $0.firstVisitedAt, lastVisitedAt: $0.lastVisitedAt, recentVisits: $0.recentVisits)
@@ -872,6 +1159,10 @@ extension Library {
         }
         for i in archive.indices {
             if let spaceID = archive[i].spaceID, let to = spaceMap[spaceID] { archive[i].spaceID = to }
+        }
+        for i in folders.indices {
+            if let to = spaceMap[folders[i].spaceID] { folders[i].spaceID = to }
+            if let anchor = folders[i].beforeTabID, let to = tabMap[anchor] { folders[i].beforeTabID = to }
         }
         // A matched tab takes over its twin's place: the twin goes, its page and Pair follow the new id.
         for (old, new) in tabMap where tab(id: new) == nil {
@@ -978,6 +1269,8 @@ struct Snapshot: Codable {
     var shownPairID: UUID?
     /// Every window's state, by window. Optional so state saved before windows still loads.
     var windows: [UUID: WindowSnapshot]?
+    /// Optional so state saved before folders still loads.
+    var folders: [TabFolder]?
 }
 
 /// Local-only state: one JSON file in Application Support. No accounts, no telemetry.
@@ -1044,5 +1337,6 @@ extension Snapshot {
         pairs = c.decodeLossy([TabPair].self, forKey: .pairs)
         shownPairID = c.decodeNoting(UUID.self, forKey: .shownPairID)
         windows = c.decodeNoting([UUID: WindowSnapshot].self, forKey: .windows)
+        folders = c.decodeLossy([TabFolder].self, forKey: .folders)
     }
 }

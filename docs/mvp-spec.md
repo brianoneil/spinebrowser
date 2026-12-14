@@ -260,6 +260,27 @@ The same browser, with a pointer and a menu bar. Everything above holds on the M
 - **Copy.** "This Mac"; the divider reads "Even split"; the colophon says "Made for the page".
 - Design: Paper page **Mac — no fold** (01 window with the Sidebar · 02 Spines · 03 the Pair · 04 command bar and Glance · 05 Settings · 06 pointer and right-click · 07 app icon).
 
+### 4.14 Folders in Pinned
+
+Pinned can hold folders, and folders can hold folders. Arc has them, and a Space with thirty pinned tabs needs them.
+
+- **A folder is one line of Pinned.** It sits among the tabs wherever you put it. Its tabs keep their order, and an empty folder stays: it's a placeholder, as in Arc.
+- **In the Sidebar a folder opens in place.** Tap the row and what it holds steps in below it, 18pt a level, three levels deep. The mark fills with ink and leans open. Closed, the row shows its count.
+- **In Spines and the Rail a folder is one item.** The Rail shows the folder mark in a tab's slot. Spines shows the mark, the name down the spine, and the count at its foot.
+- **Tap it and its card comes out.** The Rail gave up names to fit, and a folder gives them back for one pick. The card lists what the folder holds by name, with folders inside it opening in place. It shows ten rows, then scrolls.
+- **The folder is the card's tab.** The folder's slot turns to paper and runs straight into the card, one sheet, like the tab on a file folder. There's never a doubt which folder a card belongs to. It's the rule the Spine already has: the tab on screen joins the page, and an open folder joins its card. In Spines the whole spine is the tab.
+- **The card stays on screen.** Its top lines up with the folder. Near the foot of the window it rides up, and the tab joins it lower down its edge. With a keyboard up it stands on the keyboard.
+- **Pick a tab and the card goes back.** The folder that holds the page on screen then sits on paper, joined to the page, with the page's icon on its corner. So you can see where you are without opening anything.
+- **Tap away, tap the tab, or press Escape to close.** No scrim: nothing is lost by leaving. The strip stays live, so tapping another folder slides the same sheet over to it.
+- **Filing.** Long-press a tab: **Move to folder**, **New folder with this tab**, **Move out of** its folder. Or drag a tab or a link onto a folder. Hold it there a moment and the card opens, so it can go a level down. Drop a filed tab on Pinned to take it back out. A Today tab filed in a folder is pinned on the way in.
+- **Making and naming.** **New folder** is in the command bar, on the Pinned label's menu, and on every tab's menu. A new folder arrives ready to be named. Long-press a folder: **Rename**, **New folder inside**, **Move to the top of Pinned**, **Remove folder, keep its tabs**. Return or tapping away keeps a name; Escape puts the old one back.
+- **Removing a folder never closes a tab.** What it held moves up a level, to where the folder sat.
+- **Keyboard.** With a card out, ↑ and ↓ move through its rows, → and ← open and close a folder, Return picks. ⌘1–⌘8 and ⌃Tab count the tabs in folders that are open in the Sidebar, and skip closed ones.
+- **Motion.** The slot turns to paper first. Then the card pours out of it on the Spine's spring, growing up, down and out together, and its rows follow a beat apart. Closing takes the same path back, faster. A tab landing in a folder makes its mark nod once. Reduce Motion swaps all of it for one crossfade.
+- **Night.** The card is the raised surface with a hairline edge and no shadow.
+- **Sync.** Folders stay on the device for now. The tabs in them sync as Pinned tabs, so another device lists them flat.
+- Design: Paper page **Folders in the Spine** (the four ways a folder could open, and the four ways to tie the card to its folder).
+
 ### Explicitly out of MVP
 
 - AI features (Browse for Me, summaries, smart archive)

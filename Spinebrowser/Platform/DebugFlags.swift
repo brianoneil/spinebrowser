@@ -22,6 +22,18 @@ enum DebugFlags {
     /// SPINE_SYNC=1 turns sync on without a trip to Settings.
     static var forcesSync: Bool { flag("SPINE_SYNC") }
 
+    /// SPINE_SEED_FOLDERS=1 fills Pinned with a nested folder when it has none.
+    static var seedsFolders: Bool { flag("SPINE_SEED_FOLDERS") }
+
+    /// SPINE_OPEN_FOLDER=Treks opens that folder's card at launch, for a snapshot of it.
+    static var opensFolder: String? {
+        #if DEBUG
+        value("SPINE_OPEN_FOLDER").flatMap { $0.isEmpty ? nil : $0 }
+        #else
+        nil
+        #endif
+    }
+
     private static func value(_ name: String) -> String? {
         ProcessInfo.processInfo.environment[name] ?? UserDefaults.standard.string(forKey: name)
     }
@@ -34,3 +46,50 @@ enum DebugFlags {
         #endif
     }
 }
+
+#if DEBUG
+extension DebugFlags {
+    /// Sets a window up for a look, from the environment:
+    /// - SPINE_SPINE=rail: the Spine's width.
+    /// - SPINE_THEME=day or night, whatever the system is wearing.
+    /// - SPINE_OPEN_FOLDER=Treks: that folder's card from the strip, or the folder in place in the Sidebar.
+    /// - SPINE_STAGE="wait:1;card:Treks;wait:1;select:Basecamp Dolomites": steps, run in order.
+    ///   card, close, fold, select, file (tab>folder), unfile, new, rename, delete, spine, wait.
+    @MainActor
+    static func stage(_ store: BrowserStore) async {
+        if let state = value("SPINE_SPINE").flatMap(SpineState.init(rawValue:)) { store.setSpine(state) }
+        if let theme = value("SPINE_THEME").flatMap(BrowserSettings.Theme.init(rawValue:)) {
+            store.updateSettings { $0.theme = theme }
+        }
+        var steps = value("SPINE_STAGE")?.split(separator: ";").map(String.init) ?? []
+        if let name = opensFolder { steps.insert(store.showsStrip ? "card:\(name)" : "fold:\(name)", at: 0) }
+        guard !steps.isEmpty else { return }
+        try? await Task.sleep(for: .milliseconds(700))
+        // A fresh window raises the command bar, which would put a card away.
+        store.isCommandBarOpen = false
+        try? await Task.sleep(for: .milliseconds(300))
+        func folder(_ name: String) -> TabFolder? { store.folders.first { $0.name == name } }
+        func tab(_ title: String) -> BrowserTab? { store.tabs.first { $0.title == title } }
+        for step in steps {
+            let parts = step.split(separator: ":", maxSplits: 1).map(String.init)
+            let argument = parts.count > 1 ? parts[1] : ""
+            switch parts[0] {
+            case "wait": try? await Task.sleep(for: .seconds(Double(argument) ?? 1))
+            case "card": if let folder = folder(argument) { store.toggleFolderCard(folder.id) }
+            case "close": store.closeFolderCard()
+            case "fold": if let folder = folder(argument) { store.setFolder(folder.id, open: !folder.isOpen) }
+            case "select": if let tab = tab(argument) { store.select(tab.id) }
+            case "unfile": if let tab = tab(argument) { store.file(tab.id, in: nil) }
+            case "file":
+                let names = argument.split(separator: ">").map(String.init)
+                if names.count == 2, let tab = tab(names[0]), let folder = folder(names[1]) { store.file(tab.id, in: folder.id) }
+            case "new": store.newFolder(in: folder(argument)?.id)
+            case "rename": if let folder = folder(argument) { store.beginRenaming(folder.id) }
+            case "delete": if let folder = folder(argument) { store.deleteFolder(folder.id) }
+            case "spine": if let state = SpineState(rawValue: argument) { store.setSpine(state) }
+            default: break
+            }
+        }
+    }
+}
+#endif

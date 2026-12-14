@@ -143,15 +143,21 @@ private struct ThumbIndex: View {
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
 
+    /// The index has no room to open a folder, so it lists the tabs filed in each one.
+    private func flat(_ list: [SpineEntry]) -> [BrowserTab] {
+        list.flatMap { entry -> [BrowserTab] in
+            switch entry {
+            case .tab(let tab): [tab]
+            case .pair(let pair): pair.tabIDs.first.flatMap(store.tab(id:)).map { [$0] } ?? []
+            case .folder(let folder): flat(store.entries(in: folder))
+            }
+        }
+    }
+
     var body: some View {
         let room = max(1, Int((height - 92 - 80) / 102))
         let entries = store.spineEntries(in: store.activeSpace.id)
-        let tabs = (entries.pinned + entries.today).compactMap { entry -> BrowserTab? in
-            switch entry {
-            case .tab(let tab): tab
-            case .pair(let pair): pair.tabIDs.first.flatMap(store.tab(id:))
-            }
-        }
+        let tabs = flat(entries.pinned + entries.today)
         // The open tab always has its place, even when the index runs long.
         let shown = Array(tabs.prefix(room)).contains(where: { $0.id == current.id })
             ? Array(tabs.prefix(room))

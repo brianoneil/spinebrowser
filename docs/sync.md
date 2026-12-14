@@ -11,7 +11,7 @@ Spine Pro syncs your Spaces, Essentials, Pinned tabs and history across every Ma
 | History | One copy, everywhere | Merges. Visits from both devices add up, and the count never drops below what either device saw. |
 | Today tabs | Each device publishes its own | Nothing to resolve. Other devices see them under **On your other devices** in the command bar. |
 
-Window layouts, the Pair on screen, the archive and settings stay on each device.
+Window layouts, the Pair on screen, the archive and settings stay on each device. So do Pinned folders, for now: the tabs filed in them sync as Pinned tabs, and another device lists them flat.
 
 Today tabs don't merge on purpose. They archive on a per-device timer and change with every link you follow. Merging them would turn every device into a tug-of-war. Safari's model fits better: your tabs, visible everywhere, opened on demand.
 
