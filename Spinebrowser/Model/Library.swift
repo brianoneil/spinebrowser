@@ -19,6 +19,8 @@ final class Library {
     private(set) var pairs: [TabPair] = []
     /// Folders in Pinned, every Space's together. Shared, like the tabs they hold.
     private(set) var folders: [TabFolder] = []
+    /// Rules that send links from other apps to a Space. Kept on this device; sync doesn't carry them.
+    private(set) var linkRules: [LinkRule] = []
     /// Nil turns auto-archive off.
     private(set) var archiveAfterHours: Double? = 12
     private(set) var settings = BrowserSettings()
@@ -504,6 +506,7 @@ final class Library {
         }
         tabs.filter { $0.spaceID == spaceID }.forEach(shelve)
         folders.removeAll { $0.spaceID == spaceID }
+        linkRules.removeAll { $0.spaceID == spaceID }
         spaces.remove(at: index)
         reconcileWindows()
         scheduleSave()
@@ -523,6 +526,47 @@ final class Library {
         let candidates = ["/apple-touch-icon.png", "/favicon.ico"].compactMap { URL(string: $0, relativeTo: root)?.absoluteURL }
         favicons.fetch(pageHost: host, aliases: [], candidates: candidates)
         return tab.id
+    }
+
+    // MARK: Link rules
+
+    /// A new rule at the end of the list. Nil for empty text, a Space that isn't there, or text a rule
+    /// already holds: that rule would win, so the new one could never fire.
+    @discardableResult
+    func addLinkRule(match: String, spaceID: UUID) -> LinkRule? {
+        let text = LinkRouting.cleaned(match)
+        guard !text.isEmpty, space(id: spaceID) != nil,
+              !linkRules.contains(where: { $0.match.caseInsensitiveCompare(text) == .orderedSame }) else { return nil }
+        let rule = LinkRule(match: text, spaceID: spaceID)
+        linkRules.append(rule)
+        scheduleSave()
+        return rule
+    }
+
+    func removeLinkRule(_ ruleID: UUID) {
+        guard linkRules.contains(where: { $0.id == ruleID }) else { return }
+        linkRules.removeAll { $0.id == ruleID }
+        scheduleSave()
+    }
+
+    /// Changes a rule in place. Text that comes out empty, or that another rule holds, leaves it as it was.
+    func updateLinkRule(_ ruleID: UUID, _ change: (inout LinkRule) -> Void) {
+        guard let i = linkRules.firstIndex(where: { $0.id == ruleID }) else { return }
+        var next = linkRules[i]
+        change(&next)
+        next.match = LinkRouting.cleaned(next.match)
+        guard !next.match.isEmpty, space(id: next.spaceID) != nil,
+              !linkRules.contains(where: { $0.id != ruleID && $0.match.caseInsensitiveCompare(next.match) == .orderedSame }),
+              next != linkRules[i] else { return }
+        linkRules[i] = next
+        scheduleSave()
+    }
+
+    /// Drops rules whose Space is gone.
+    private func tidyLinkRules() {
+        let spaceIDs = Set(spaces.map(\.id))
+        let next = linkRules.filter { spaceIDs.contains($0.spaceID) }
+        if next != linkRules { linkRules = next }
     }
 
     // MARK: Folders
@@ -1007,7 +1051,7 @@ final class Library {
             focusedPaneIndex: primary.focusedPaneIndex, spineState: primary.spineState,
             archiveAfterHours: archiveAfterHours, lastTabBySpace: primary.lastTabBySpace,
             settings: settings, pairs: pairs, shownPairID: primary.shownPairID,
-            windows: savedWindows, folders: folders
+            windows: savedWindows, folders: folders, linkRules: linkRules
         )
     }
 
@@ -1032,6 +1076,8 @@ final class Library {
         pairs = validPairs(snapshot.pairs ?? [])
         folders = snapshot.folders ?? []
         tidyFolders()
+        linkRules = snapshot.linkRules ?? []
+        tidyLinkRules()
         savedWindows = snapshot.windows ?? [:]
         if savedWindows.isEmpty {
             unclaimedWindow = WindowSnapshot(
@@ -1074,6 +1120,7 @@ final class Library {
         archive = []
         pairs = []
         folders = []
+        linkRules = []
         savedWindows = [:]
         unclaimedWindow = WindowSnapshot(
             panes: [Pane(tabID: kinfolk.id, spaceID: personal.id)], focusedPaneIndex: 0, spineState: .sidebar,
@@ -1137,6 +1184,8 @@ extension Library {
 
         // Folders stay on this device for now. One whose Space or tabs went elsewhere settles here.
         tidyFolders()
+        // Rules stay here, but one whose Space went elsewhere goes with it.
+        tidyLinkRules()
 
         let merged = visits.map {
             Visit(url: $0.url, title: $0.title, spaceID: $0.spaceID, visitCount: $0.visitCount,
@@ -1163,6 +1212,9 @@ extension Library {
         for i in folders.indices {
             if let to = spaceMap[folders[i].spaceID] { folders[i].spaceID = to }
             if let anchor = folders[i].beforeTabID, let to = tabMap[anchor] { folders[i].beforeTabID = to }
+        }
+        for i in linkRules.indices {
+            if let to = spaceMap[linkRules[i].spaceID] { linkRules[i].spaceID = to }
         }
         // A matched tab takes over its twin's place: the twin goes, its page and Pair follow the new id.
         for (old, new) in tabMap where tab(id: new) == nil {
@@ -1271,6 +1323,8 @@ struct Snapshot: Codable {
     var windows: [UUID: WindowSnapshot]?
     /// Optional so state saved before folders still loads.
     var folders: [TabFolder]?
+    /// Optional so state saved before link rules still loads.
+    var linkRules: [LinkRule]?
 }
 
 /// Local-only state: one JSON file in Application Support. No accounts, no telemetry.
@@ -1338,5 +1392,6 @@ extension Snapshot {
         shownPairID = c.decodeNoting(UUID.self, forKey: .shownPairID)
         windows = c.decodeNoting([UUID: WindowSnapshot].self, forKey: .windows)
         folders = c.decodeLossy([TabFolder].self, forKey: .folders)
+        linkRules = c.decodeLossy([LinkRule].self, forKey: .linkRules)
     }
 }

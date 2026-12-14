@@ -156,6 +156,7 @@ private struct SettingsSpread: View {
 
             VStack(alignment: .leading, spacing: 28) {
                 AppearanceSection().alignmentGuide(.firstSection) { $0[.top] }
+                LinksSection()
                 ExtensionsSection()
                 AboutSection()
                 Colophon()
@@ -174,6 +175,7 @@ private struct SettingsStack: View {
             #if os(macOS)
             DefaultBrowserSection()
             #endif
+            LinksSection()
             PrivacySection()
             ExtensionsSection()
             ProSection()
@@ -352,6 +354,115 @@ private struct PrivacySection: View {
 }
 
 /// Chrome extensions: the ones added, each with a switch, and the way to more.
+/// Where links from other apps land: rules of "what the link contains" and a Space.
+private struct LinksSection: View {
+    @Environment(BrowserStore.self) private var store
+    @Environment(\.palette) private var p
+    @State private var text = ""
+    @State private var spaceID: UUID?
+    @State private var note: String?
+
+    private var chosenSpaceID: UUID { spaceID.flatMap { store.library.space(id: $0)?.id } ?? store.activeSpace.id }
+
+    var body: some View {
+        let library = store.library
+        SettingsSection(title: "Links") {
+            if library.linkRules.isEmpty {
+                Text("A rule sends links from other apps to one Space. Say meet.google.com and Work, and Meet links open in Work.")
+                    .font(.footnote)
+                    .foregroundStyle(p.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .modifier(RowChrome())
+            }
+            ForEach(library.linkRules) { rule in
+                ruleRow(rule)
+            }
+            addRow
+            Text("Matches the address and path, in any case. The first rule that fits wins. Links you open inside Spine stay where they are.")
+                .font(.footnote)
+                .foregroundStyle(p.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 10)
+        }
+    }
+
+    private func ruleRow(_ rule: LinkRule) -> some View {
+        let space = store.library.space(id: rule.spaceID)
+        let place = space.map { "\($0.emoji) \($0.name)" } ?? "a Space that's gone"
+        return HStack(spacing: 8) {
+            Text("\(rule.match) → \(place)")
+                .font(.body)
+                .foregroundStyle(p.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                store.library.removeLinkRule(rule.id)
+            } label: {
+                Image(systemName: "minus.circle")
+                    .font(.system(size: 17))
+                    .foregroundStyle(p.textSecondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove rule: \(rule.match) to \(space?.name ?? "a Space that's gone")")
+        }
+        .padding(.vertical, 2)
+        .modifier(RowChrome(padding: 0))
+        .contextMenu {
+            Button("Remove", systemImage: "trash", role: .destructive) { store.library.removeLinkRule(rule.id) }
+        }
+    }
+
+    private var addRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Link contains", text: $text)
+                .textFieldStyle(.plain)
+                .font(.body)
+                .foregroundStyle(p.text)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+                #endif
+                .submitLabel(.done)
+                .onSubmit(add)
+                .onChange(of: text) { note = nil }
+                .frame(minHeight: 44)
+                .accessibilityLabel("Link contains")
+                .accessibilityHint("For example meet.google.com or github.com/acme")
+            HStack(spacing: 12) {
+                Picker("Opens in", selection: Binding(get: { chosenSpaceID }, set: { spaceID = $0 })) {
+                    ForEach(store.spaces) { space in
+                        Text("\(space.emoji) \(space.name)").tag(space.id)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .accessibilityLabel("Opens in")
+                Spacer(minLength: 0)
+                Button("Add", action: add)
+                    .disabled(LinkRouting.cleaned(text).isEmpty)
+                    .frame(minHeight: 44)
+            }
+            if let note {
+                Text(note).font(.footnote).foregroundStyle(p.textSecondary)
+            }
+        }
+        .modifier(RowChrome())
+    }
+
+    private func add() {
+        guard !LinkRouting.cleaned(text).isEmpty else { return }
+        if store.library.addLinkRule(match: text, spaceID: chosenSpaceID) != nil {
+            text = ""
+            note = nil
+        } else {
+            note = "A rule already uses that text."
+        }
+    }
+}
+
 private struct ExtensionsSection: View {
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
@@ -602,9 +713,11 @@ private struct Hairline: View {
 
 /// A row sits on the paper: 14pt above and below, a hairline under it.
 private struct RowChrome: ViewModifier {
+    var padding: CGFloat = 14
+
     func body(content: Content) -> some View {
         content
-            .padding(.vertical, 14)
+            .padding(.vertical, padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .bottom) { Hairline() }
     }

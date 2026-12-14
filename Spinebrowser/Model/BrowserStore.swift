@@ -392,15 +392,36 @@ final class BrowserStore {
 
     /// A link handed over by another app. It gets a tab of its own, so the page you were on stays.
     /// A blank tab still waiting for an address takes it instead of being left behind empty.
+    ///
+    /// A rule that names a Space for the link takes the window there and opens it as a tab of that Space.
+    /// Only links from outside come through here, so nothing a person does inside the browser is rerouted.
     func openIncoming(_ url: URL) {
         freshPrompt?.cancel()
         freshPrompt = nil
         isCommandBarOpen = false
-        if let tab = focusedTab, currentURL(for: tab) == nil {
+        let waiting = focusedTab.map { currentURL(for: $0) == nil } ?? false
+        if let spaceID = library.space(forIncoming: url), !(waiting && spaceID == focusedPane.spaceID) {
+            routeIncoming(url, to: spaceID)
+        } else if let tab = focusedTab, currentURL(for: tab) == nil {
             open(url)
         } else {
             newTab(url: url)
         }
+    }
+
+    /// Opens a link as a new tab in the Space a rule named, and shows it. The tab is made first and
+    /// remembered as that Space's tab, so switching there lands on it, not on whatever was open before.
+    /// A Pair on screen stays where it is, as it does for any new tab.
+    private func routeIncoming(_ url: URL, to spaceID: UUID) {
+        // A blank tab waiting for an address would otherwise take the link; leaving the Space, it goes.
+        let blank = focusedTab.flatMap { tab in
+            currentURL(for: tab) == nil && tab.tier == .today && pair(containing: tab.id) == nil ? tab : nil
+        }
+        let tab = library.insertTab(url: url, spaceID: spaceID)
+        lastTabBySpace[spaceID] = tab.id
+        switchSpace(to: spaceID)
+        select(tab.id)
+        if let blank { close(blank.id) }
     }
 
     /// Loads typed input in the focused tab, or in a fresh tab when nothing is focused.

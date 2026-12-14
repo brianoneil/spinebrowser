@@ -283,6 +283,7 @@ struct CommandResult: Identifiable {
         case editSpace
         case newSpace
         case newFolder
+        case routeLinks(host: String, spaceID: UUID)
     }
 
     let id: String
@@ -709,6 +710,13 @@ enum CommandModel {
                 }
             }
         }
+        if let tab = store.focusedTab, tab.url != nil, let host = tab.host.map(LinkRouting.ruleText(forHost:)),
+           !store.library.linkRulesCover(host: host) {
+            commands.append(CommandResult(
+                id: "route-links", kind: .routeLinks(host: host, spaceID: store.activeSpace.id),
+                title: "Always open \(host) links in \(store.activeSpace.name)", symbol: "arrow.triangle.branch"
+            ))
+        }
         commands.append(CommandResult(
             id: "pair", kind: .togglePair, title: store.isPair ? "Close the Pair" : "Open a Pair",
             symbol: "rectangle.split.2x1"
@@ -789,6 +797,7 @@ enum CommandModel {
         case .editSpace: store.editSpace()
         case .newSpace: store.newSpace()
         case .newFolder: store.newFolder()
+        case .routeLinks(let host, let spaceID): store.library.addLinkRule(match: host, spaceID: spaceID)
         }
     }
 
