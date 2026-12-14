@@ -324,6 +324,8 @@ final class Library {
     /// A new Today tab, most recent first.
     @discardableResult
     func insertTab(url: URL?, title: String = "", spaceID: UUID) -> BrowserTab {
+        // Today holds pages. A script address opens as a blank tab, never as a bookmarklet.
+        let url = Bookmarklet.isScript(url) ? nil : url
         let tab = BrowserTab(url: url, title: title, tier: .today, spaceID: spaceID)
         tabs.insert(tab, at: tabs.firstIndex { $0.tier == .today } ?? tabs.count)
         if url != nil { expectsVisit.insert(tab.id) }
@@ -333,7 +335,7 @@ final class Library {
     }
 
     func setURL(_ url: URL, for tabID: UUID) {
-        guard let i = tabs.firstIndex(where: { $0.id == tabID }), tabs[i].url == nil else { return }
+        guard let i = tabs.firstIndex(where: { $0.id == tabID }), tabs[i].url == nil, !Bookmarklet.isScript(url) else { return }
         tabs[i].url = url
         expectsVisit.insert(tabID)
         scheduleSave()
@@ -348,7 +350,8 @@ final class Library {
     /// Closing a tab in a Pair takes the Pair apart; a window showing it keeps the partner alone.
     func close(_ tabID: UUID) {
         guard let tab = tab(id: tabID) else { return }
-        if let url = tab.url {
+        // A bookmarklet isn't a page, so ⇧⌘T has nothing to reopen.
+        if let url = tab.url, !tab.isBookmarklet {
             recentlyClosed.append(ArchivedTab(url: url, title: tab.displayTitle, spaceID: tab.spaceID, tileHex: tab.tileHex))
             if recentlyClosed.count > 20 { recentlyClosed.removeFirst() }
         }
@@ -434,6 +437,8 @@ final class Library {
 
     func setTier(_ tier: TabTier, for tabID: UUID, spaceID fallbackSpace: UUID) {
         guard let i = tabs.firstIndex(where: { $0.id == tabID }) else { return }
+        // A bookmarklet can't live in Today: there's no page for it to be.
+        if tier == .today, tabs[i].isBookmarklet { return }
         tabLeaves(tabID)
         var tab = tabs.remove(at: i)
         tab.tier = tier
@@ -510,15 +515,22 @@ final class Library {
     }
 
     /// Something kept on Essentials or Pinned from a link. It won't load until it's opened,
-    /// so the site is asked for its icon now.
+    /// so the site is asked for its icon now. A `javascript:` address is kept as a bookmarklet,
+    /// in Essentials or Pinned only, and has no site to ask.
     @discardableResult
-    func keep(_ url: URL, as tier: TabTier, spaceID: UUID) -> UUID? {
-        guard ["http", "https"].contains(url.scheme?.lowercased()), let host = url.host() else { return nil }
+    func keep(_ url: URL, as tier: TabTier, spaceID: UUID, title: String = "") -> UUID? {
+        let isScript = Bookmarklet.isScript(url)
+        if isScript {
+            guard tier != .today, Bookmarklet.script(from: url) != nil else { return nil }
+        } else {
+            guard ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil else { return nil }
+        }
         let keptSpace = tier == .essential ? nil : spaceID
         if let kept = tabs.first(where: { $0.tier == tier && $0.spaceID == keptSpace && $0.url == url }) { return kept.id }
-        let tab = BrowserTab(url: url, title: "", tier: .today, spaceID: spaceID)
+        let tab = BrowserTab(url: url, title: title, tier: .today, spaceID: spaceID)
         tabs.append(tab)
         setTier(tier, for: tab.id, spaceID: spaceID)
+        guard !isScript, let host = url.host() else { return tab.id }
         let root = URL(string: "https://\(host)")
         let candidates = ["/apple-touch-icon.png", "/favicon.ico"].compactMap { URL(string: $0, relativeTo: root)?.absoluteURL }
         favicons.fetch(pageHost: host, aliases: [], candidates: candidates)
@@ -806,7 +818,7 @@ final class Library {
         forgetReader(tab.id)
         tabLeaves(tab.id)
         tabs.removeAll { $0.id == tab.id }
-        guard let url = tab.url else { return }
+        guard let url = tab.url, !tab.isBookmarklet else { return }
         archive.insert(
             ArchivedTab(url: url, title: tab.displayTitle, spaceID: tab.spaceID, tileHex: tab.tileHex),
             at: 0
@@ -1013,7 +1025,8 @@ final class Library {
 
     /// Drops Pairs whose tabs are gone or claimed twice.
     private func validPairs(_ saved: [TabPair]) -> [TabPair] {
-        let ids = Set(tabs.map(\.id))
+        // A bookmarklet is never half of a Pair.
+        let ids = Set(tabs.filter { !$0.isBookmarklet }.map(\.id))
         var claimed = Set<UUID>()
         return saved.filter { pair in
             guard pair.tabIDs.count == 2, pair.tabIDs[0] != pair.tabIDs[1],

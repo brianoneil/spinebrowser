@@ -55,6 +55,8 @@ final class BrowserStore {
     var folderNameDraft = ""
     /// How many tabs each folder has taken in, so its mark can nod as one lands.
     private(set) var folderArrivals: [UUID: Int] = [:]
+    /// How many times each bookmarklet has run here, so its icon can pulse. Set by `runBookmarklet`.
+    var bookmarkletRuns: [UUID: Int] = [:]
     var isArchiveOpen = false
     /// The space being named and bound, if its sheet is up.
     var editingSpaceID: UUID?
@@ -145,6 +147,11 @@ final class BrowserStore {
     /// which waits in the Spine as it was. A tab another window shows moves here.
     func select(_ tabID: UUID) {
         guard let tab = tab(id: tabID) else { return }
+        // A bookmarklet runs on the page in front. It never takes a window.
+        if tab.isBookmarklet {
+            runBookmarklet(tab)
+            return
+        }
         if let pair = pair(containing: tabID) {
             if shownPairID == pair.id {
                 focusedPaneIndex = pair.tabIDs.firstIndex(of: tabID) ?? focusedPaneIndex
@@ -175,6 +182,7 @@ final class BrowserStore {
     /// Puts a tab in one window of the Pair on screen. The tab it replaces steps out of the Pair
     /// and stays in the Spine. With no Pair on screen this is a plain select.
     func place(_ tabID: UUID, inPane index: Int) {
+        guard !isBookmarklet(tabID) else { return }
         guard let shown = shownPair, shown.tabIDs.indices.contains(index), let tab = tab(id: tabID) else {
             select(tabID)
             return
@@ -327,7 +335,7 @@ final class BrowserStore {
         endRenaming()
         shownTabIDs.forEach(library.touch)
         let remembered = lastTabBySpace[spaceID].flatMap(tab(id:))
-        let candidate = remembered ?? today(in: spaceID).first ?? pinned(in: spaceID).first
+        let candidate = remembered ?? today(in: spaceID).first ?? pinned(in: spaceID).first { !$0.isBookmarklet }
         if isPair {
             showSingle(nil, spaceID: spaceID)
         } else {
@@ -410,6 +418,8 @@ final class BrowserStore {
     }
 
     func open(_ url: URL) {
+        // A script address is never somewhere to go.
+        guard !Bookmarklet.isScript(url) else { return }
         if let tab = focusedTab {
             library.setURL(url, for: tab.id)
             engine.load(url, in: tab.id)
@@ -445,7 +455,7 @@ final class BrowserStore {
         let shown = library.shownTabIDs
         return (today(in: spaceID) + pinned(in: spaceID))
             .filter { tab in
-                guard !shown.contains(tab.id) else { return false }
+                guard !tab.isBookmarklet, !shown.contains(tab.id) else { return false }
                 guard let pair = pair(containing: tab.id) else { return true }
                 return !pair.tabIDs.contains(where: shown.contains)
             }
@@ -493,7 +503,8 @@ final class BrowserStore {
 
     /// ⌃Tab and ⌃⇧Tab walk the Spine's order, wrapping at either end.
     func stepTab(by delta: Int) {
-        let ordered = orderedTabIDs
+        // Stepping lands on pages. A bookmarklet would run, not show, and leave the step stuck.
+        let ordered = orderedTabIDs.filter { !isBookmarklet($0) }
         guard !ordered.isEmpty else { return }
         let current = focusedPane.tabID.flatMap { id in
             ordered.firstIndex(of: id) ?? pair(containing: id).flatMap { ordered.firstIndex(of: $0.tabIDs[0]) }
@@ -605,7 +616,7 @@ final class BrowserStore {
     /// Pairs the tab on screen with another, which takes the given side. Without one, the space's
     /// most recent tab outside a Pair and off screen everywhere joins, or a fresh tab.
     func openPair(with tabID: UUID? = nil, onSide side: Int = 1) {
-        guard !isPair, let current = panes.first else { return }
+        guard !isPair, let current = panes.first, !(tabID.map(isBookmarklet) ?? false) else { return }
         let spaceID = current.spaceID
         let anchor = current.tabID ?? library.insertTab(url: nil, spaceID: spaceID).id
         let shown = library.shownTabIDs
@@ -613,7 +624,7 @@ final class BrowserStore {
         if let tabID, tabID != anchor, tab(id: tabID) != nil {
             companion = tabID
         } else if let other = (today(in: spaceID) + pinned(in: spaceID))
-            .filter({ $0.id != anchor && pair(containing: $0.id) == nil && !shown.contains($0.id) })
+            .filter({ $0.id != anchor && !$0.isBookmarklet && pair(containing: $0.id) == nil && !shown.contains($0.id) })
             .max(by: { $0.lastActiveAt < $1.lastActiveAt }) {
             companion = other.id
         } else {
@@ -839,6 +850,8 @@ final class BrowserStore {
     /// Peeks at a link. The card opens over the window across from the page it came from; the page
     /// you were reading stays in view and keeps focus.
     func openGlance(_ url: URL, from tabID: UUID?, origin: CGPoint?) {
+        // A Glance shows a page. A script address has none.
+        guard !Bookmarklet.isScript(url) else { return }
         if let old = glance { engine.releaseGlance(old.id) }
         isCommandBarOpen = false
         isSidebarOverlayOpen = false
@@ -907,14 +920,14 @@ final class BrowserStore {
     /// A tab dropped on a Pair window joins the Pair there. Dropped on the window across, it swaps sides.
     func drop(tab tabID: UUID, onPane index: Int) {
         endDrag()
-        guard isPair, panes.indices.contains(index), tab(id: tabID) != nil else { return }
+        guard isPair, panes.indices.contains(index), tab(id: tabID) != nil, !isBookmarklet(tabID) else { return }
         place(tabID, inPane: index)
     }
 
     /// A tab dropped on one side of a single page opens a Pair with it on that side.
     func drop(tab tabID: UUID, onSide side: Int) {
         endDrag()
-        guard !isPair, focusedPane.tabID != tabID, tab(id: tabID) != nil else { return }
+        guard !isPair, focusedPane.tabID != tabID, tab(id: tabID) != nil, !isBookmarklet(tabID) else { return }
         openPair(with: tabID, onSide: side)
     }
 
@@ -993,7 +1006,7 @@ final class BrowserStore {
         var restored = state.panes.isEmpty ? [Pane(tabID: nil, spaceID: spaces[0].id)] : state.panes
         restored = restored.map { pane in
             var pane = pane
-            if let tabID = pane.tabID, !ids.contains(tabID) { pane.tabID = nil }
+            if let tabID = pane.tabID, !ids.contains(tabID) || isBookmarklet(tabID) { pane.tabID = nil }
             if space(id: pane.spaceID) == nil { pane.spaceID = spaces[0].id }
             return pane
         }

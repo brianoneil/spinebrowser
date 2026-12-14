@@ -596,6 +596,7 @@ private struct FolderCardTabRow: View {
         .buttonStyle(.plain)
         .tabDragSource(tab)
         .contextMenu { TabMenu(tab: tab) }
+        .accessibilityLabel(tab.accessibleName)
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }

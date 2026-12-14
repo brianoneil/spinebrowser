@@ -121,7 +121,7 @@ final class ExtensionWindow: NSObject, WKWebExtensionWindow {
         let mine = Set(window.shownTabIDs)
         guard library.activeWindow?.id == id else { return window.shownTabIDs.map(store.tab(for:)) }
         let elsewhere = library.shownTabIDs.subtracting(mine)
-        return library.tabs.map(\.id).filter { !elsewhere.contains($0) }.map(store.tab(for:))
+        return library.tabs.filter { !$0.isBookmarklet && !elsewhere.contains($0.id) }.map { store.tab(for: $0.id) }
     }
 
     func activeTab(for context: WKWebExtensionContext) -> (any WKWebExtensionTab)? {

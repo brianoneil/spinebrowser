@@ -219,7 +219,8 @@ final class WebEngine: NSObject {
 
     func webView(for tabID: UUID) -> WKWebView? {
         if let existing = views[tabID] { return existing }
-        guard let tab = library?.tab(id: tabID) else { return nil }
+        // A bookmarklet is a script, not a page: it never gets a view.
+        guard let tab = library?.tab(id: tabID), !tab.isBookmarklet else { return nil }
 
         // An extension's own page runs in that extension's process, with its configuration.
         let view = makeTabView(configuration: library?.extensions.configuration(for: tab.url) ?? configuration, tabID: tabID)

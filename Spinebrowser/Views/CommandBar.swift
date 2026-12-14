@@ -283,6 +283,8 @@ struct CommandResult: Identifiable {
         case editSpace
         case newSpace
         case newFolder
+        /// A typed `javascript:` address, offered as a bookmarklet to keep. Never run from here.
+        case keepBookmarklet(String)
     }
 
     let id: String
@@ -309,6 +311,15 @@ enum CommandModel {
     ) -> [CommandSection] {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
         var sections: [CommandSection] = []
+
+        // A script address isn't searched for or gone to. The one thing to do with it is keep it.
+        if Bookmarklet.isScriptText(query) {
+            let keep = CommandResult(
+                id: "keep-bookmarklet", kind: .keepBookmarklet(query), title: "Keep as a bookmarklet",
+                subtitle: "Pinned in \(store.activeSpace.name). Tap it there to run it.", symbol: "curlybraces"
+            )
+            return [CommandSection(title: "Bookmarklet", results: [keep])]
+        }
 
         // The address the field finished leads, or else the address as typed: Return goes
         // where the field says.
@@ -438,7 +449,7 @@ enum CommandModel {
     /// (visited today or within the hour). A command whose name starts with what you typed
     /// beats history: "set" still runs Settings.
     static func completion(for raw: String, in store: BrowserStore, now: Date = .now) -> CommandCompletion? {
-        guard !raw.isEmpty, !raw.contains(" ") else { return nil }
+        guard !raw.isEmpty, !raw.contains(" "), !Bookmarklet.isScriptText(raw) else { return nil }
         // Match past a scheme or www. you typed, but keep them in what the field shows.
         var typed = raw.lowercased()
         for scheme in ["https://", "http://"] where typed.hasPrefix(scheme) { typed.removeFirst(scheme.count) }
@@ -620,7 +631,8 @@ enum CommandModel {
 
     private static func openTabs(matching query: String, in store: BrowserStore) -> [CommandResult] {
         let focusedID = store.focusedPane.tabID
-        let candidates = store.tabs.filter { $0.id != focusedID && $0.url != nil }
+        // A bookmarklet runs on a page, so "Switch" would be a lie. It lives in the Spine.
+        let candidates = store.tabs.filter { $0.id != focusedID && $0.url != nil && !$0.isBookmarklet }
         let ranked: [BrowserTab]
         if query.isEmpty {
             ranked = candidates
@@ -789,6 +801,7 @@ enum CommandModel {
         case .editSpace: store.editSpace()
         case .newSpace: store.newSpace()
         case .newFolder: store.newFolder()
+        case .keepBookmarklet(let address): store.keepBookmarklet(address)
         }
     }
 
