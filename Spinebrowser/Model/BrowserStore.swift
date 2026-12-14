@@ -53,6 +53,12 @@ final class BrowserStore {
     /// What's been typed for it so far. Kept here, not in the field, so the name survives the
     /// field leaving the screen: a card put away mid-word still keeps what was typed.
     var folderNameDraft = ""
+    /// The tab being named in place: a row in the Sidebar, or in a folder's card.
+    private(set) var renamingTabID: UUID?
+    /// What's been typed for it so far. Kept here for the same reason as the folder's.
+    var tabNameDraft = ""
+    /// What the field began with, so a name left as it was isn't kept as a custom name.
+    @ObservationIgnored private var tabNameStart = ""
     /// How many tabs each folder has taken in, so its mark can nod as one lands.
     private(set) var folderArrivals: [UUID: Int] = [:]
     var isArchiveOpen = false
@@ -145,6 +151,7 @@ final class BrowserStore {
     /// which waits in the Spine as it was. A tab another window shows moves here.
     func select(_ tabID: UUID) {
         guard let tab = tab(id: tabID) else { return }
+        if renamingTabID != tabID { endRenamingTab() }
         if let pair = pair(containing: tabID) {
             if shownPairID == pair.id {
                 focusedPaneIndex = pair.tabIDs.firstIndex(of: tabID) ?? focusedPaneIndex
@@ -179,6 +186,7 @@ final class BrowserStore {
             select(tabID)
             return
         }
+        if renamingTabID != tabID { endRenamingTab() }
         if shown.tabIDs[index] == tabID {
             focus(pane: index)
             return
@@ -288,6 +296,7 @@ final class BrowserStore {
         lastTabBySpace = lastTabBySpace.filter { tab(id: $0.value) != nil }
         if let openFolderID, folder(id: openFolderID)?.spaceID != focusedPane.spaceID { self.openFolderID = nil }
         if let renamingFolderID, folder(id: renamingFolderID) == nil { self.renamingFolderID = nil }
+        if let renamingTabID, tab(id: renamingTabID) == nil { self.renamingTabID = nil }
     }
 
     /// Sync matched a Space or tab this device made to one already in iCloud. The window follows.
@@ -325,6 +334,7 @@ final class BrowserStore {
         guard space(id: spaceID) != nil, focusedPane.spaceID != spaceID else { return }
         openFolderID = nil
         endRenaming()
+        endRenamingTab()
         shownTabIDs.forEach(library.touch)
         let remembered = lastTabBySpace[spaceID].flatMap(tab(id:))
         let candidate = remembered ?? today(in: spaceID).first ?? pinned(in: spaceID).first
@@ -423,6 +433,7 @@ final class BrowserStore {
     /// Closing a tab in a Pair takes the Pair apart and leaves its partner on screen alone.
     /// Closing a tab on its own promotes the space's most recent tab.
     func close(_ tabID: UUID) {
+        if renamingTabID == tabID { endRenamingTab(keeping: false) }
         if let spaceID = tab(id: tabID)?.spaceID, lastTabBySpace[spaceID] == tabID { lastTabBySpace[spaceID] = nil }
         library.close(tabID)
     }
@@ -686,6 +697,7 @@ final class BrowserStore {
             closeFolderCard()
         } else if folder(id: folderID) != nil {
             endRenaming()
+            endRenamingTab()
             openFolderID = folderID
         }
     }
@@ -699,6 +711,7 @@ final class BrowserStore {
         guard openFolderID != nil else { return }
         openFolderID = nil
         endRenaming()
+        endRenamingTab()
     }
 
     /// Opens or closes a folder where it sits: in the Sidebar, or as a subfolder in a card.
@@ -745,6 +758,44 @@ final class BrowserStore {
         guard let folderID = renamingFolderID else { return }
         renamingFolderID = nil
         if keeping { library.updateFolder(folderID) { $0.name = folderNameDraft } }
+    }
+
+    // MARK: Naming tabs
+
+    /// A tab can take a name of its own unless it shows as an icon alone, or has no page to name.
+    func canRename(_ tab: BrowserTab) -> Bool { tab.tier != .essential && tab.url != nil }
+
+    /// Names a tab in place. Folders above it open so its row is there to type in. From the strip
+    /// there's nowhere to type, so the tab's folder card is used if it's out, and otherwise the
+    /// Sidebar slides over the page with the row ready.
+    func beginRenamingTab(_ tabID: UUID) {
+        guard let tab = tab(id: tabID), canRename(tab) else { return }
+        endRenaming()
+        endRenamingTab()
+        let path = library.folderPath(of: tabID)
+        let cardIsOut = showsStrip && !isSidebarOverlayOpen && openFolderID != nil && openFolderID == path.first
+        // The card always lists its own folder, so only the ones inside it need opening.
+        for id in path.dropFirst(cardIsOut ? 1 : 0) { setFolder(id, open: true) }
+        if !cardIsOut, !(hasRoomForSpine && spineState == .sidebar) {
+            // The overlay and the card don't share the screen. Clearing the card first keeps its
+            // putting-away from ending the naming.
+            openFolderID = nil
+            isSidebarOverlayOpen = true
+        }
+        tabNameStart = tab.displayTitle
+        tabNameDraft = tab.displayTitle
+        renamingTabID = tabID
+    }
+
+    /// Ends naming a tab. What was typed is kept unless it's called off, or is what the field began
+    /// with. A name left empty clears the custom name, so the page's title shows again.
+    func endRenamingTab(keeping: Bool = true) {
+        guard let tabID = renamingTabID else { return }
+        renamingTabID = nil
+        guard keeping else { return }
+        let name = tabNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name == tabNameStart.trimmingCharacters(in: .whitespacesAndNewlines) { return }
+        library.setCustomTitle(name, for: tabID)
     }
 
     /// Deleting a folder keeps its tabs: they move up a level.

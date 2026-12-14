@@ -345,6 +345,16 @@ final class Library {
         scheduleSave()
     }
 
+    /// Gives a tab a name of its own, which the page's title never replaces. Nil or empty clears it.
+    func setCustomTitle(_ name: String?, for tabID: UUID) {
+        guard let i = tabs.firstIndex(where: { $0.id == tabID }) else { return }
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let next = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        guard tabs[i].customTitle != next else { return }
+        tabs[i].customTitle = next
+        scheduleSave()
+    }
+
     /// Closing a tab in a Pair takes the Pair apart; a window showing it keeps the partner alone.
     func close(_ tabID: UUID) {
         guard let tab = tab(id: tabID) else { return }
