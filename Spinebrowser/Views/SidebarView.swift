@@ -9,15 +9,16 @@ struct SidebarView: View {
     @Environment(\.palette) private var p
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.spineTopInset) private var spineTopInset
-    /// The software keyboard's top edge, and the foot of the list, while a folder is being named.
+    /// The software keyboard's top edge, and the foot of the list, while a folder or tab is being named.
     @State private var keyboardTop: CGFloat?
     @State private var listFoot: CGFloat = 0
 
     var body: some View {
         let space = store.activeSpace
         let binding = space.binding
-        // A folder named low in the list would sit under the keyboard, so the list makes room.
-        let covered = store.renamingFolderID == nil ? 0 : keyboardTop.map { max(0, listFoot - $0) } ?? 0
+        // A row named low in the list would sit under the keyboard, so the list makes room.
+        let namingID = store.renamingFolderID ?? store.renamingTabID
+        let covered = namingID == nil ? 0 : keyboardTop.map { max(0, listFoot - $0) } ?? 0
         VStack(alignment: .leading, spacing: SpineMetrics.sectionGap) {
             header(space)
             essentials(binding)
@@ -32,8 +33,8 @@ struct SidebarView: View {
                 .scrollIndicators(.hidden)
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { listFoot = $0 }
                 .onChange(of: covered) { _, covered in
-                    guard covered > 0, let folderID = store.renamingFolderID else { return }
-                    withAnimation(Motion.spring(reduce: reduceMotion)) { scroller.scrollTo(folderID, anchor: .center) }
+                    guard covered > 0, let rowID = store.renamingFolderID ?? store.renamingTabID else { return }
+                    withAnimation(Motion.spring(reduce: reduceMotion)) { scroller.scrollTo(rowID, anchor: .center) }
                 }
             }
             .keyboardTop($keyboardTop)
@@ -356,11 +357,12 @@ struct TabRow: View {
         let shownIn = store.paneIndex(showing: tab.id)
         let isActive = shownIn != nil
         let isFocused = shownIn == store.focusedPaneIndex
-        Button {
-            store.select(tab.id)
-        } label: {
-            HStack(spacing: 10) {
-                FaviconView(tab: tab, size: 20)
+        let isRenaming = store.renamingTabID == tab.id
+        let line = HStack(spacing: 10) {
+            FaviconView(tab: tab, size: 20)
+            if isRenaming {
+                NameField(tab: tab, font: Typeface.row)
+            } else {
                 Text(tab.displayTitle)
                     .font(isActive ? Typeface.rowActive : Typeface.row)
                     .foregroundStyle(p.text)
@@ -369,26 +371,38 @@ struct TabRow: View {
                     // The title gives way to the ×, so the two never overlap.
                     .padding(.trailing, showsClose ? 20 : 0)
             }
-            .padding(.vertical, SpineMetrics.rowVertical)
-            .padding(.horizontal, SpineMetrics.rowInset)
-            .background {
-                if isActive {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(p.raised)
-                        .opacity(isFocused ? 1 : 0.6)
-                        .shadow(color: Color(hex: 0x221D18, opacity: p.isDark ? 0 : 0.08), radius: 1, y: 1)
-                        .shadow(color: binding.ink(p).opacity(p.isDark ? 0 : 0.10), radius: 6, y: 4)
-                }
-            }
-            .overlay(alignment: .leading) {
-                if isActive { ActiveMark(binding: binding, isFocused: isFocused).padding(.leading, 3) }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .pointerLift()
+        .padding(.vertical, SpineMetrics.rowVertical)
+        .padding(.horizontal, SpineMetrics.rowInset)
+        .background {
+            if isActive {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(p.raised)
+                    .opacity(isFocused ? 1 : 0.6)
+                    .shadow(color: Color(hex: 0x221D18, opacity: p.isDark ? 0 : 0.08), radius: 1, y: 1)
+                    .shadow(color: binding.ink(p).opacity(p.isDark ? 0 : 0.10), radius: 6, y: 4)
+            }
+        }
+        .overlay(alignment: .leading) {
+            if isActive { ActiveMark(binding: binding, isFocused: isFocused).padding(.leading, 3) }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        // A field can't sit inside a button, so the row steps out of its own while it's named.
+        Group {
+            if isRenaming {
+                line
+            } else {
+                Button {
+                    store.select(tab.id)
+                } label: {
+                    line
+                }
+                .buttonStyle(.plain)
+                .pointerLift()
+            }
+        }
         .overlay(alignment: .trailing) {
-            if showsClose {
+            if showsClose, !isRenaming {
                 Button {
                     withAnimation(Motion.spring(reduce: reduceMotion)) { store.close(tab.id) }
                 } label: {
@@ -411,7 +425,7 @@ struct TabRow: View {
         }
         .offset(x: swipe)
         .opacity(1 - min(0.6, Double(-swipe) / 200))
-        .simultaneousGesture(closeSwipe)
+        .simultaneousGesture(closeSwipe, including: isRenaming ? .subviews : .all)
         .tabDragSource(tab)
         .contextMenu { TabMenu(tab: tab) }
         .accessibilityAddTraits(isActive ? .isSelected : [])
@@ -436,7 +450,7 @@ struct TabRow: View {
     }
 }
 
-/// Long-press a tab: pin, move, pair, close.
+/// Long-press a tab: pin, name, move, pair, close.
 struct TabMenu: View {
     let tab: BrowserTab
     @Environment(BrowserStore.self) private var store
@@ -452,6 +466,15 @@ struct TabMenu: View {
         case .essential:
             Button("Move to Pinned in \(store.activeSpace.name)", systemImage: "pin") {
                 store.setTier(.pinned, for: tab.id)
+            }
+        }
+
+        if store.canRename(tab) {
+            Button("Rename", systemImage: "pencil") { store.beginRenamingTab(tab.id) }
+            if tab.customTitle != nil {
+                Button("Use the page’s title", systemImage: "arrow.uturn.backward") {
+                    store.library.setCustomTitle(nil, for: tab.id)
+                }
             }
         }
 

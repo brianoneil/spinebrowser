@@ -266,7 +266,7 @@ struct FolderRow: View {
                        arrivals: store.folderArrivals[folder.id] ?? 0)
                 .frame(width: 20, height: 20)
             if isRenaming {
-                FolderNameField(folder: folder, font: Typeface.row)
+                NameField(folder: folder, font: Typeface.row)
             } else {
                 Text(folder.name)
                     .font(Typeface.row)
@@ -362,10 +362,16 @@ private struct FolderLines: View {
 
 // MARK: Naming
 
-/// A folder's name, typed in place. Return keeps it, and so does tapping away. Escape, or a name
-/// left empty, puts the old one back. The words live in the store while they're typed.
-struct FolderNameField: View {
-    let folder: TabFolder
+/// A folder's or a tab's name, typed in place. Return keeps it, and so does tapping away. Escape
+/// puts the old one back. A folder left with no name keeps the old one; a tab left with none goes
+/// back to its page's title. The words live in the store while they're typed.
+struct NameField: View {
+    enum Subject: Equatable {
+        case folder(UUID)
+        case tab(UUID)
+    }
+
+    let subject: Subject
     let font: Font
 
     @Environment(BrowserStore.self) private var store
@@ -373,18 +379,47 @@ struct FolderNameField: View {
     @State private var selection: TextSelection?
     @FocusState private var isFocused: Bool
 
+    init(folder: TabFolder, font: Font) {
+        subject = .folder(folder.id)
+        self.font = font
+    }
+
+    init(tab: BrowserTab, font: Font) {
+        subject = .tab(tab.id)
+        self.font = font
+    }
+
+    private var isFolder: Bool {
+        if case .folder = subject { true } else { false }
+    }
+
+    private var isNaming: Bool {
+        switch subject {
+        case .folder(let id): store.renamingFolderID == id
+        case .tab(let id): store.renamingTabID == id
+        }
+    }
+
+    private func end(keeping: Bool = true) {
+        switch subject {
+        case .folder: store.endRenaming(keeping: keeping)
+        case .tab: store.endRenamingTab(keeping: keeping)
+        }
+    }
+
     var body: some View {
         @Bindable var store = store
-        TextField("Folder name", text: $store.folderNameDraft, selection: $selection)
+        TextField(isFolder ? "Folder name" : "Tab name", text: isFolder ? $store.folderNameDraft : $store.tabNameDraft,
+                  selection: $selection)
             .textFieldStyle(.plain)
             .font(font)
             .foregroundStyle(p.text)
             .tint(p.accent)
             .focused($isFocused)
             .doneSubmitLabel()
-            .onSubmit { store.endRenaming() }
+            .onSubmit { end() }
             .onKeyPress(.escape) {
-                store.endRenaming(keeping: false)
+                end(keeping: false)
                 return .handled
             }
             .onAppear { isFocused = true }
@@ -392,14 +427,22 @@ struct FolderNameField: View {
                 if focused {
                     // The whole name is selected, so typing replaces it. iOS only takes a selection
                     // once the field has the keyboard.
-                    let name = store.folderNameDraft
+                    let name: String
+                    switch subject {
+                    case .folder: name = store.folderNameDraft
+                    case .tab: name = store.tabNameDraft
+                    }
                     selection = TextSelection(range: name.startIndex..<name.endIndex)
-                } else if store.renamingFolderID == folder.id {
-                    store.endRenaming()
+                } else if isNaming {
+                    end()
                 }
             }
+            // The Sidebar slid away over the page: the field is offscreen, so what was typed is kept.
+            .onChange(of: store.isSidebarOverlayOpen) { _, open in
+                if !open, case .tab = subject, isNaming { end() }
+            }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityLabel("Folder name")
+            .accessibilityLabel(isFolder ? "Folder name" : "Tab name")
     }
 }
 

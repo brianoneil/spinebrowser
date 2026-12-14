@@ -441,7 +441,7 @@ private struct FolderCardContent: View {
         .onAppear {
             arrived = true
             // The card takes the keys unless a name is being typed.
-            if store.renamingFolderID == nil { hasKeys = true }
+            if store.renamingFolderID == nil, store.renamingTabID == nil { hasKeys = true }
         }
     }
 
@@ -449,7 +449,7 @@ private struct FolderCardContent: View {
         let count = store.tabs(in: folder).count
         return HStack(spacing: 10) {
             if store.renamingFolderID == folder.id {
-                FolderNameField(folder: folder, font: Typeface.destination)
+                NameField(folder: folder, font: Typeface.destination)
             } else {
                 Text(folder.name)
                     .font(Typeface.destination)
@@ -575,26 +575,39 @@ private struct FolderCardTabRow: View {
     var body: some View {
         let shownIn = store.paneIndex(showing: tab.id)
         let isActive = shownIn != nil
-        Button {
-            store.select(tab.id)
-        } label: {
-            HStack(spacing: 10) {
-                FaviconView(tab: tab, size: 20)
+        let isRenaming = store.renamingTabID == tab.id
+        let line = HStack(spacing: 10) {
+            FaviconView(tab: tab, size: 20)
+            if isRenaming {
+                NameField(tab: tab, font: Typeface.row)
+            } else {
                 Text(tab.displayTitle)
                     .font(isActive ? Typeface.rowActive : Typeface.row)
                     .foregroundStyle(p.text)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .modifier(FolderCardRowGround(binding: binding, isLit: isLit))
-            .overlay(alignment: .leading) {
-                if isActive {
-                    ActiveMark(binding: binding, isFocused: shownIn == store.focusedPaneIndex).padding(.leading, 3)
-                }
+        }
+        .modifier(FolderCardRowGround(binding: binding, isLit: isLit))
+        .overlay(alignment: .leading) {
+            if isActive {
+                ActiveMark(binding: binding, isFocused: shownIn == store.focusedPaneIndex).padding(.leading, 3)
             }
         }
-        .buttonStyle(.plain)
-        .tabDragSource(tab)
+        // A field can't sit inside a button, so the row steps out of its own while it's named.
+        Group {
+            if isRenaming {
+                line
+            } else {
+                Button {
+                    store.select(tab.id)
+                } label: {
+                    line
+                }
+                .buttonStyle(.plain)
+                .tabDragSource(tab)
+            }
+        }
         .contextMenu { TabMenu(tab: tab) }
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
@@ -657,7 +670,7 @@ private struct FolderCardFolderRow: View {
             FolderMark(isOpen: folder.isOpen, binding: binding, size: 20, arrivals: store.folderArrivals[folder.id] ?? 0)
                 .frame(width: 20, height: 20)
             if isRenaming {
-                FolderNameField(folder: folder, font: Typeface.row)
+                NameField(folder: folder, font: Typeface.row)
             } else {
                 Text(folder.name)
                     .font(folder.isOpen ? Typeface.rowActive : Typeface.row)

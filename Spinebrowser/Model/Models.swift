@@ -23,6 +23,8 @@ struct BrowserTab: Identifiable, Codable, Equatable {
     var glyph: String?
     /// The Pinned folder this tab is filed in. Nil at the top of Pinned, and in every other tier.
     var folderID: UUID?
+    /// A name the person gave the tab. It wins over the page's title, which the page keeps writing to `title`.
+    var customTitle: String?
 
     var host: String? {
         guard let host = url?.host() else { return nil }
@@ -30,6 +32,7 @@ struct BrowserTab: Identifiable, Codable, Equatable {
     }
 
     var displayTitle: String {
+        if let customTitle, !customTitle.isEmpty { return customTitle }
         if !title.isEmpty { return title }
         return host ?? "New tab"
     }

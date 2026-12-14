@@ -280,6 +280,7 @@ struct CommandResult: Identifiable {
         case newTab
         case spine(SpineState)
         case reader(UUID)
+        case renameTab(UUID)
         case editSpace
         case newSpace
         case newFolder
@@ -688,6 +689,11 @@ enum CommandModel {
                 id: "reader", kind: .reader(tab.id), title: reading ? "Hide Reader" : "Show Reader", symbol: "doc.plaintext"
             ))
         }
+        if let tab = store.focusedTab, store.canRename(tab) {
+            commands.append(CommandResult(
+                id: "rename-tab", kind: .renameTab(tab.id), title: "Rename tab", subtitle: tab.displayTitle, symbol: "pencil"
+            ))
+        }
         if let tab = store.focusedTab, tab.url != nil {
             let short = tab.host ?? tab.displayTitle
             switch tab.tier {
@@ -786,6 +792,7 @@ enum CommandModel {
         case .newTab: store.newTab()
         case .spine(let state): store.setSpine(state)
         case .reader(let id): store.toggleReader(id)
+        case .renameTab(let id): store.beginRenamingTab(id)
         case .editSpace: store.editSpace()
         case .newSpace: store.newSpace()
         case .newFolder: store.newFolder()
