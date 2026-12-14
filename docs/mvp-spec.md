@@ -287,7 +287,7 @@ Pinned can hold folders, and folders can hold folders. Arc has them, and a Space
 - **Keyboard.** With a card out, ↑ and ↓ move through its rows, → and ← open and close a folder, Return picks. ⌘1–⌘8 and ⌃Tab count the tabs in folders that are open in the Sidebar, and skip closed ones.
 - **Motion.** The slot turns to paper first. Then the card pours out of it on the Spine's spring, growing up, down and out together, and its rows follow a beat apart. Closing takes the same path back, faster. A tab landing in a folder makes its mark nod once. Reduce Motion swaps all of it for one crossfade.
 - **Night.** The card is the raised surface with a hairline edge and no shadow.
-- **Sync.** Folders stay on the device for now. The tabs in them sync as Pinned tabs, so another device lists them flat.
+- **Sync.** With Pro, folders travel with the tabs in them: name, nesting and order. Which folders are open stays a habit of each device. See [sync.md](sync.md).
 - Design: Paper page **Folders in the Spine** (the four ways a folder could open, and the four ways to tie the card to its folder).
 
 ### 4.15 Tab names
