@@ -771,7 +771,15 @@ final class Library {
               let spaceID = tab.spaceID else { return }
         let container = home(of: tab)
         let beside = pinned(in: spaceID).filter { home(of: $0) == container }
-        let next = beside.firstIndex { $0.id == tabID }.flatMap { beside.indices.contains($0 + 1) ? beside[$0 + 1].id : nil }
+        let anchors = pairAnchors(in: spaceID)
+        // A folder belongs above the next Spine line, not between a Pair's two tabs. Skip a
+        // partner whose Pair already stands at an earlier tab in this container.
+        let next = beside.firstIndex { $0.id == tabID }.flatMap { index in
+            beside.dropFirst(index + 1).first { candidate in
+                guard let pair = pair(containing: candidate.id) else { return true }
+                return anchors[pair.id] == candidate.id
+            }?.id
+        }
         for i in folders.indices where folders[i].beforeTabID == tabID { folders[i].beforeTabID = next }
     }
 

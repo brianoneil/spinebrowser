@@ -73,7 +73,9 @@ extension DebugFlags {
         store.isCommandBarOpen = false
         try? await Task.sleep(for: .milliseconds(300))
         func folder(_ name: String) -> TabFolder? { store.folders.first { $0.name == name } }
-        func tab(_ title: String) -> BrowserTab? { store.tabs.first { $0.title == title } }
+        func tab(_ title: String) -> BrowserTab? {
+            store.tabs.first { $0.title == title || $0.displayTitle == title || $0.url?.host() == title }
+        }
         for step in steps {
             let parts = step.split(separator: ":", maxSplits: 1).map(String.init)
             let argument = parts.count > 1 ? parts[1] : ""
@@ -83,6 +85,13 @@ extension DebugFlags {
             case "close": store.closeFolderCard()
             case "fold": if let folder = folder(argument) { store.setFolder(folder.id, open: !folder.isOpen) }
             case "select": if let tab = tab(argument) { store.select(tab.id) }
+            case "space":
+                if let space = store.spaces.first(where: { $0.name == argument }) { store.switchSpace(to: space.id) }
+            case "drop-pinned":
+                if let tab = tab(argument) {
+                    store.beginDrag(.tab(tab.id))
+                    store.drop(nil, keepingAs: .pinned)
+                }
             case "unfile": if let tab = tab(argument) { store.file(tab.id, in: nil) }
             case "file":
                 let names = argument.split(separator: ">").map(String.init)

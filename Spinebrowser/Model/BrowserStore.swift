@@ -1063,6 +1063,10 @@ final class BrowserStore {
         endDrag()
         if case let .tab(tabID) = cargo {
             guard let tab = tab(id: tabID) else { return }
+            // Dropping on Pinned targets this window's Space, even when the tab came from another.
+            if tier == .pinned, tab.tier != .essential, tab.spaceID != focusedPane.spaceID {
+                move(tabID, toSpace: focusedPane.spaceID)
+            }
             // A Pinned tab dropped on Pinned comes out of its folder, to the top.
             if tier == .pinned, tab.tier == .pinned, library.home(of: tab) != nil { file(tabID, in: nil) }
             guard tab.tier != tier else { return }
