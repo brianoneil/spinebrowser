@@ -400,6 +400,15 @@ struct NameField: View {
         }
     }
 
+    private func selectAll() {
+        let name: String
+        switch subject {
+        case .folder: name = store.folderNameDraft
+        case .tab: name = store.tabNameDraft
+        }
+        selection = TextSelection(range: name.startIndex..<name.endIndex)
+    }
+
     private func end(keeping: Bool = true) {
         switch subject {
         case .folder: store.endRenaming(keeping: keeping)
@@ -425,14 +434,13 @@ struct NameField: View {
             .onAppear { isFocused = true }
             .onChange(of: isFocused) { _, focused in
                 if focused {
-                    // The whole name is selected, so typing replaces it. iOS only takes a selection
-                    // once the field has the keyboard.
-                    let name: String
-                    switch subject {
-                    case .folder: name = store.folderNameDraft
-                    case .tab: name = store.tabNameDraft
+                    // The whole name is selected, so typing replaces it. iOS often drops a selection
+                    // set as the keyboard comes up, so the field is asked again a beat later.
+                    selectAll()
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(150))
+                        if isFocused, isNaming { Platform.selectAllInFocusedField() }
                     }
-                    selection = TextSelection(range: name.startIndex..<name.endIndex)
                 } else if isNaming {
                     end()
                 }

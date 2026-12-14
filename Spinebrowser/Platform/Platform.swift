@@ -234,6 +234,18 @@ struct MacWindowConfigurator: NSViewRepresentable {
 }
 #endif
 
+extension Platform {
+    /// Selects everything in the text field that has the keyboard, the way Edit ▸ Select All does.
+    @MainActor
+    static func selectAllInFocusedField() {
+        #if os(macOS)
+        NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
+        #else
+        UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
+        #endif
+    }
+}
+
 extension View {
     func pointerLift() -> some View { modifier(PointerLift()) }
 
