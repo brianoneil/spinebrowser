@@ -63,6 +63,8 @@ final class BrowserStore {
     private(set) var folderArrivals: [UUID: Int] = [:]
     /// How many times each bookmarklet has run here, so its icon can pulse. Set by `runBookmarklet`.
     var bookmarkletRuns: [UUID: Int] = [:]
+    /// Bumps each time a line lands where it was dropped in Pinned or Essentials, for a light tap.
+    private(set) var landings = 0
     var isArchiveOpen = false
     /// The space being named and bound, if its sheet is up.
     var editingSpaceID: UUID?
@@ -851,11 +853,51 @@ final class BrowserStore {
         let cargo = drag
         endDrag()
         guard let folder = folder(id: folderID) else { return }
+        landings += 1
         if case let .tab(tabID) = cargo {
             file(tabID, in: folderID)
+        } else if case let .folder(lineID) = cargo {
+            moveLine(lineID, to: .pinned(PinnedContainer(spaceID: folder.spaceID, folderID: folderID), before: nil))
+        } else if case let .pair(lineID) = cargo {
+            moveLine(lineID, to: .pinned(PinnedContainer(spaceID: folder.spaceID, folderID: folderID), before: nil))
         } else if let url, let kept = library.keep(url, as: .pinned, spaceID: folder.spaceID) {
             file(kept, in: folderID)
         }
+    }
+
+    /// Moves a line of Pinned or an Essential to a place. A line that comes into a folder from
+    /// outside it makes the folder's mark nod. Naming in place ends first, so no field moves mid-word.
+    @discardableResult
+    func moveLine(_ lineID: UUID, to place: LinePlace) -> Bool {
+        endRenaming()
+        let from = library.lineContainer(of: lineID)?.container
+        guard library.moveLine(lineID, to: place) else { return false }
+        if case .pinned(let container, _) = place, let folderID = container.folderID, from != container {
+            folderArrivals[folderID, default: 0] += 1
+        }
+        return true
+    }
+
+    /// Something dropped between lines lands there. A tab, Pair or folder in flight moves; a link is
+    /// kept there as a new tab. Nothing on screen changes.
+    func drop(_ url: URL?, at place: LinePlace) {
+        let cargo = drag
+        endDrag()
+        var landed = false
+        switch cargo {
+        case .tab(let id), .folder(let id), .pair(let id):
+            landed = moveLine(id, to: place)
+        case .web, nil:
+            guard let url else { break }
+            let kept: UUID? = switch place {
+            case .essentials: library.keep(url, as: .essential, spaceID: focusedPane.spaceID)
+            case .pinned(let container, _): library.keep(url, as: .pinned, spaceID: container.spaceID)
+            }
+            guard let kept else { break }
+            moveLine(kept, to: place)
+            landed = true
+        }
+        if landed { landings += 1 }
     }
 
     /// The tab on screen that sits somewhere inside this folder, the focused one first.

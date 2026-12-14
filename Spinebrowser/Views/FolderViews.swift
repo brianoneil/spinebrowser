@@ -247,11 +247,13 @@ struct FolderRow: View {
     let folder: TabFolder
     let binding: SpaceBinding
     var depth = 0
+    /// Where the row sits, and the lines beside it, for drops and moves.
+    let container: PinnedContainer
+    let siblings: [UUID]
 
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isTargeted = false
 
     /// Each level steps in this far. Past the third, the Sidebar has no more room to give.
     static let step: CGFloat = 18
@@ -313,8 +315,10 @@ struct FolderRow: View {
                     .accessibilityValue("\(TabFolder.countLabel(count)), \(folder.isOpen ? "open" : "closed")")
                 }
             }
-            .folderDropTarget(folder.id, radius: 10, isTargeted: $isTargeted)
+            .lineDragSource(.folder(folder.id), payload: folder.name, isEnabled: !isRenaming)
             .contextMenu { FolderMenu(folder: folder) }
+            .lineMoveActions(LineMoves(lineID: folder.id, container: container, siblings: siblings))
+            .lineDropTarget(LineDropSpot(lineID: folder.id, container: container, kind: .folder(folder)))
 
             if folder.isOpen {
                 FolderLines(folder: folder, binding: binding, depth: depth + 1)
@@ -338,6 +342,8 @@ private struct FolderLines: View {
 
     var body: some View {
         let entries = store.entries(in: folder)
+        let container = PinnedContainer(spaceID: folder.spaceID, folderID: folder.id)
+        let siblings = entries.map(\.id)
         VStack(alignment: .leading, spacing: 2) {
             if entries.isEmpty {
                 Text("Empty. Drop a tab here.")
@@ -345,16 +351,12 @@ private struct FolderLines: View {
                     .foregroundStyle(binding.secondary(p))
                     .padding(.horizontal, SpineMetrics.rowInset)
                     .padding(.vertical, SpineMetrics.rowVertical)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .lineDropTarget(LineDropSpot(lineID: folder.id, container: container, kind: .empty))
             }
             ForEach(entries) { entry in
-                Group {
-                    switch entry {
-                    case .tab(let tab): TabRow(tab: tab, binding: binding)
-                    case .pair(let pair): PairRow(pair: pair, binding: binding)
-                    case .folder(let inner): FolderRow(folder: inner, binding: binding, depth: depth)
-                    }
-                }
-                .transition(.spineRow(shelving: false, reduceMotion: reduceMotion))
+                PinnedLineRow(entry: entry, binding: binding, container: container, siblings: siblings, depth: depth)
+                    .transition(.spineRow(shelving: false, reduceMotion: reduceMotion))
             }
         }
     }
@@ -465,6 +467,7 @@ struct FolderMenu: View {
     var body: some View {
         let spring = Motion.spring(reduce: reduceMotion)
         Button("Rename", systemImage: "pencil") { store.beginRenaming(folder.id) }
+        MoveLineButtons(lineID: folder.id)
         Button("New folder inside", systemImage: "folder.badge.plus") {
             withAnimation(spring) { store.newFolder(in: folder.id) }
         }
@@ -533,26 +536,17 @@ private struct FolderDropTarget: ViewModifier {
     @Binding var isTargeted: Bool
 
     @Environment(BrowserStore.self) private var store
-    @Environment(\.palette) private var p
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .overlay {
-                if isTargeted {
-                    shape
-                        .fill(p.accentSoft.opacity(0.55))
-                        .overlay { shape.strokeBorder(p.accent, style: StrokeStyle(lineWidth: 2, dash: [6, 4])) }
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                }
+                if isTargeted { FolderTargetLook(radius: radius) }
             }
             .dropDestination(for: URL.self) { urls, _ in
                 withAnimation(Motion.spring(reduce: reduceMotion)) { store.drop(urls.first, inFolder: folderID) }
                 return true
             } isTargeted: { isTargeted = $0 }
             .animation(.easeOut(duration: 0.15), value: isTargeted)
-            .sensoryFeedback(.impact(weight: .light), trigger: store.folderArrivals[folderID] ?? 0)
     }
 }

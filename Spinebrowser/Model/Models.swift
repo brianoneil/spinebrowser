@@ -132,6 +132,10 @@ enum DragCargo: Equatable {
     case tab(UUID)
     /// An image, link or text picked up from the page in this tab.
     case web(from: UUID)
+    /// A Pinned folder picked up from the Sidebar or a card. It only moves within Pinned.
+    case folder(UUID)
+    /// A Pair picked up as one line. It only moves within Pinned.
+    case pair(UUID)
 }
 
 /// The habits you set once. Auto-archive timing lives on the store with the archive it drives.

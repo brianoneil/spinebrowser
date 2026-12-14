@@ -5,6 +5,8 @@ import SwiftUI
 struct PairRow: View {
     let pair: TabPair
     let binding: SpaceBinding
+    /// Its place in Pinned, for VoiceOver's moves. Nil in Today.
+    var moves: LineMoves?
 
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
@@ -34,6 +36,7 @@ struct PairRow: View {
             if isShown { ActiveMark(binding: binding).padding(.leading, 3) }
         }
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .lineDragSource(.pair(pair.id), payload: pairPayload)
         .contextMenu { PairMenu(pair: pair) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Pair")
@@ -62,7 +65,13 @@ struct PairRow: View {
             .pointerLift()
             .accessibilityLabel("\(tab.displayTitle), \(side == 0 ? "left" : "right")")
             .accessibilityAddTraits(isShown ? .isSelected : [])
+            .lineMoveActions(moves)
         }
+    }
+
+    /// What other apps get when the Pair is dragged out: its two addresses.
+    private var pairPayload: String {
+        pair.tabIDs.compactMap { store.tab(id: $0).flatMap(store.currentURL(for:))?.absoluteString }.joined(separator: "\n")
     }
 }
 
@@ -126,6 +135,7 @@ struct PairMenu: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        if store.library.lineContainer(of: pair.id) != nil { MoveLineButtons(lineID: pair.id) }
         Button("Swap sides", systemImage: "arrow.left.arrow.right") {
             withAnimation(Motion.spring(reduce: reduceMotion)) { store.swapSides(of: pair.id) }
         }
