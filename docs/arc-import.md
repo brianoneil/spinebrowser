@@ -57,11 +57,21 @@ The Markdown can still be reconstructed well: a link under `## Favorites` in **e
 
 ## What Spine needs first
 
-Ranked by how much of Brian's Arc they unlock.
+Ranked by how much of Brian's Arc they unlock. **All seven are built**, on the `t3/arc-parity` branch. Each section below is the brief it was built from; the spec has what shipped.
+
+| # | What | Where it's specified |
+|---|---|---|
+| 1 | Folders in Pinned | [§4.14](mvp-spec.md), sync in [sync.md](sync.md) |
+| 2 | Tab names that stick | §4.15 |
+| 3 | Bookmarklets | §4.16 |
+| 4 | Search engine choice | §4.5 and §4.11 |
+| 5 | Split views as Pairs | In the import (below) |
+| 6 | Link rules | §4.17 |
+| 7 | Profiles | §4.18 |
+| — | Reordering by drag | §4.19 |
 
 ### 1. Folders in Pinned (P0)
 
-**Built**, on the `t3/pinned-folders` branch: see §4.14 of the [spec](mvp-spec.md). Folders don't sync yet. The notes below are the brief it was built from.
 
 Eight of Brian's folders hold 17 of his 36 Pinned tabs, nearly half. Without folders the import dumps them into one long list, and that's not his browser anymore.
 
@@ -98,11 +108,11 @@ Arc can save a split view inside Pinned. Brian has none today, but the format su
 
 ### 6. Link routing (P2)
 
-Already on the roadmap (§10, item 6). Brian's one rule sends Meet to the most recent Space, which is what Spine does with every outside link anyway, so nothing is lost. Import rules once routing ships.
+Brian's one rule sends Meet to the most recent Space, which is what Spine does with every outside link anyway, so nothing is lost. The import brings over rules that name a Space and drops the "most recent Space" ones.
 
 ### 7. Profiles (P2)
 
-Arc ties Favorites to a profile. Spine has one cookie jar and one set of Essentials until Profiles ship (§10, item 1). The import uses the default profile's Favorites and lists the others' as optional extras.
+Arc ties Favorites to a profile. In Spine a profile belongs to a Space, and Essentials always use Main. The import uses the default profile's Favorites as Essentials and offers the others' as an optional folder. A Space on another Arc profile gets a Spine profile of the same name, so its sign-ins stay apart here too (sign-ins themselves don't come over).
 
 ### Not coming over
 
@@ -220,12 +230,13 @@ Tests that matter:
 7. **iPhone and iPad** Files import for the Markdown export and the JSON.
 8. Split views as Pairs, and link rules once routing exists.
 
-## Decisions to make
+## Decisions made
 
-- **Folders on Spines and the Rail.** Popover, or inline when open?
-- **Where history goes.** First imported Space, or every Space? Every Space makes completion work anywhere but triples the count.
-- **Other profiles' Favorites.** Ignore, or add to Essentials?
-- **Archive.** Bring all of it, or only the last 30 days?
+- **Folders on Spines and the Rail.** A card that grows out of the folder (§4.14).
+- **Where history goes.** One Space: the first that comes in, unless you pick another in the preview. Every Space would triple the count.
+- **Other profiles' Favorites.** Off unless you switch them on. They land in a folder called Favorites, not in Essentials.
+- **Archive.** All of it. It's searchable and costs nothing to keep.
+- **Space colours.** The nearest cloth to Arc's colour that no other Space wears, so two green Spaces don't both come in Verdigris. Changeable in the preview.
 
 ---
 
