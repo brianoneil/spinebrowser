@@ -54,7 +54,8 @@ extension DebugFlags {
     /// - SPINE_THEME=day or night, whatever the system is wearing.
     /// - SPINE_OPEN_FOLDER=Treks: that folder's card from the strip, or the folder in place in the Sidebar.
     /// - SPINE_STAGE="wait:1;card:Treks;wait:1;select:Basecamp Dolomites": steps, run in order.
-    ///   card, close, fold, select, file (tab>folder), unfile, new, rename, delete, spine, wait.
+    ///   card, close, fold, select, file (tab>folder), unfile, new, rename, delete, spine, wait,
+    ///   settings, bar, rename-tab, name-tab (tab>name), bookmarklet, incoming, rule (text>Space).
     @MainActor
     static func stage(_ store: BrowserStore) async {
         if let state = value("SPINE_SPINE").flatMap(SpineState.init(rawValue:)) { store.setSpine(state) }
@@ -87,6 +88,20 @@ extension DebugFlags {
             case "rename": if let folder = folder(argument) { store.beginRenaming(folder.id) }
             case "delete": if let folder = folder(argument) { store.deleteFolder(folder.id) }
             case "spine": if let state = SpineState(rawValue: argument) { store.setSpine(state) }
+            case "settings": store.isSettingsOpen = true
+            case "bar": store.isCommandBarOpen = true
+            case "rename-tab": if let tab = tab(argument) { store.beginRenamingTab(tab.id) }
+            case "name-tab":
+                let names = argument.split(separator: ">").map(String.init)
+                if names.count == 2, let tab = tab(names[0]) { store.library.setCustomTitle(names[1], for: tab.id) }
+            case "bookmarklet": store.keepBookmarklet(argument)
+            case "run-bookmarklet": if let tab = store.tabs.first(where: \.isBookmarklet) { store.select(tab.id) }
+            case "incoming": if let url = URL(string: argument) { store.openIncoming(url) }
+            case "rule":
+                let parts = argument.split(separator: ">").map(String.init)
+                if parts.count == 2, let space = store.spaces.first(where: { $0.name == parts[1] }) {
+                    store.library.addLinkRule(match: parts[0], spaceID: space.id)
+                }
             default: break
             }
         }
