@@ -49,6 +49,12 @@ The sidebar rules follow Firefox's `ArcMigrationUtils`: Swift dictionaries as fl
 
 The Markdown rule: a link under `## Favorites` in every Space is a Favorite, and the rest of that list are the Space's top-level Pinned tabs. Other headings are folders, nested by depth. The export can't carry Arc's mix of tabs and folders, so each level lists tabs first, then folders.
 
+## The merge
+
+`ImportMerge.merge(plan, choices:, into:, ledger:)` takes a plan, the person's `ImportChoices`, a plain `ImportLibrary` snapshot of what the app holds, and the `ImportLedger` from earlier runs. It returns `ImportChange`s in the order to apply them, the new ledger and an `ImportTally`. New things carry ids the merge planned; the app maps them to the ids it really gave with `ImportLedger.remapped(_:)`. `ImportMerge.outlook` says where each Space would land and what it would bring, and `defaultChoices` switches everything on except deleted Spaces and new ones past the cap.
+
+Spaces join by name. Arc's order holds, folders included. An address already in Essentials, or pinned in that Space, isn't added again. An Arc id in the ledger never comes in twice, whether or not its twin still stands.
+
 ## Tests
 
 `swift test`. The fixtures are hand-made, synthetic, or scrubbed from a real Arc by `Tests/Support/scrub-arc-fixtures.py`, which swaps every URL for `https://example.com/<n>` and every title and tab name for a number. Set `SPINE_IMPORT_REAL_ARC=1` to also read this Mac's Arc folder and print counts only.
