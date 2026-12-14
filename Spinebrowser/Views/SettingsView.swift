@@ -515,6 +515,8 @@ private struct LinksSection: View {
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
+                // The menu's label is the Space's emoji and name on one line, however narrow the column.
+                .fixedSize()
                 .accessibilityLabel("Opens in")
                 Spacer(minLength: 0)
                 Button("Add", action: add)
