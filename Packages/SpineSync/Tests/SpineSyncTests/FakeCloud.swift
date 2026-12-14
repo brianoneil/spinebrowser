@@ -131,10 +131,11 @@ final class FakeDevice {
     var clock = Date(timeIntervalSince1970: 1_800_000_000)
     private(set) var changes: [SyncChange] = []
 
-    init(_ name: String, cloud: FakeCloud, spaces: [SyncedSpace] = [], tabs: [SyncedTab] = [], visits: [SyncedVisit] = []) {
+    init(_ name: String, cloud: FakeCloud, spaces: [SyncedSpace] = [], folders: [SyncedFolder] = [],
+         tabs: [SyncedTab] = [], visits: [SyncedVisit] = []) {
         self.name = name
         let deviceID = id
-        state = LocalState(spaces: spaces, tabs: tabs, visits: visits,
+        state = LocalState(spaces: spaces, folders: folders, tabs: tabs, visits: visits,
                            device: DeviceTabs(deviceID: deviceID, name: name, platform: .mac, tabs: []))
         coordinator = SyncCoordinator(deviceID: deviceID)
         transport = FakeTransport(cloud: cloud, coordinator: coordinator)
@@ -144,6 +145,7 @@ final class FakeDevice {
             self.changes.append(change)
             // As the app does: take the merged values wholesale; this device's open tabs stay its own.
             self.state.spaces = self.coordinator.spaces
+            self.state.folders = self.coordinator.folders
             self.state.tabs = self.coordinator.tabs
             self.state.visits = self.coordinator.visits
         }
@@ -162,8 +164,14 @@ func space(_ name: String, _ emoji: String = "🪴", order: Int = 0, id: UUID = 
     SyncedSpace(id: id, name: name, emoji: emoji, binding: "verdigris", order: order)
 }
 
-func pinned(_ address: String, in spaceID: UUID?, tier: SyncedTab.Tier = .pinned, order: Int = 0) -> SyncedTab {
-    SyncedTab(id: UUID(), url: URL(string: address)!, title: address, tier: tier, spaceID: spaceID, order: order)
+func pinned(_ address: String, in spaceID: UUID?, tier: SyncedTab.Tier = .pinned, order: Int = 0,
+            folder folderID: UUID? = nil) -> SyncedTab {
+    SyncedTab(id: UUID(), url: URL(string: address)!, title: address, tier: tier, spaceID: spaceID, order: order,
+              folderID: folderID)
+}
+
+func folder(_ name: String, in spaceID: UUID, parent: UUID? = nil, before tabID: UUID? = nil, order: Int = 0) -> SyncedFolder {
+    SyncedFolder(id: UUID(), name: name, spaceID: spaceID, parentID: parent, beforeTabID: tabID, order: order)
 }
 
 func visit(_ address: String, in spaceID: UUID, at dates: [Date]) -> SyncedVisit {

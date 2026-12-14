@@ -4,6 +4,7 @@ import Foundation
 /// The kinds of record Spine keeps in iCloud. Each is its own CloudKit record type.
 public enum SyncKind: String, Codable, CaseIterable, Sendable {
     case space = "Space"
+    case folder = "Folder"
     case tab = "KeptTab"
     case visit = "Visit"
     case device = "Device"
@@ -49,6 +50,29 @@ public struct SyncedSpace: Codable, Equatable, Sendable {
     }
 }
 
+/// A folder in a Space's Pinned, as every device shares it. Whether it's open in the Sidebar
+/// is each device's own habit and doesn't travel.
+public struct SyncedFolder: Codable, Equatable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var spaceID: UUID
+    /// The folder this one sits in. Nil at the top of Pinned.
+    public var parentID: UUID?
+    /// The tab this folder sits just above, among the tabs beside it. Nil puts it after them.
+    public var beforeTabID: UUID?
+    /// Position among the folders with the same Space, parent and anchor.
+    public var order: Int
+
+    public init(id: UUID, name: String, spaceID: UUID, parentID: UUID? = nil, beforeTabID: UUID? = nil, order: Int = 0) {
+        self.id = id
+        self.name = name
+        self.spaceID = spaceID
+        self.parentID = parentID
+        self.beforeTabID = beforeTabID
+        self.order = order
+    }
+}
+
 /// An Essential or a Pinned tab: the part of the Spine every device shares.
 public struct SyncedTab: Codable, Equatable, Sendable {
     public enum Tier: String, Codable, Sendable {
@@ -65,9 +89,17 @@ public struct SyncedTab: Codable, Equatable, Sendable {
     public var order: Int
     public var tileHex: UInt32?
     public var glyph: String?
+    /// The Pinned folder the tab is filed in. Nil at the top of Pinned, and for Essentials.
+    public var folderID: UUID?
+    /// A name the person gave the tab. Nil follows the page's title.
+    public var customTitle: String?
+    /// Read from a payload written by a build that predates folders, which has no `folderID` or
+    /// `customTitle` keys at all. The coordinator fills those in from what it knew. Never encoded,
+    /// and not part of equality.
+    public internal(set) var isFromOlderBuild = false
 
     public init(id: UUID, url: URL, title: String, tier: Tier, spaceID: UUID?, order: Int,
-                tileHex: UInt32? = nil, glyph: String? = nil) {
+                tileHex: UInt32? = nil, glyph: String? = nil, folderID: UUID? = nil, customTitle: String? = nil) {
         self.id = id
         self.url = url
         self.title = title
@@ -76,6 +108,48 @@ public struct SyncedTab: Codable, Equatable, Sendable {
         self.order = order
         self.tileHex = tileHex
         self.glyph = glyph
+        self.folderID = folderID
+        self.customTitle = customTitle
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, url, title, tier, spaceID, order, tileHex, glyph, folderID, customTitle
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        url = try c.decode(URL.self, forKey: .url)
+        title = try c.decode(String.self, forKey: .title)
+        tier = try c.decode(Tier.self, forKey: .tier)
+        spaceID = try c.decodeIfPresent(UUID.self, forKey: .spaceID)
+        order = try c.decode(Int.self, forKey: .order)
+        tileHex = try c.decodeIfPresent(UInt32.self, forKey: .tileHex)
+        glyph = try c.decodeIfPresent(String.self, forKey: .glyph)
+        folderID = try? c.decodeIfPresent(UUID.self, forKey: .folderID)
+        customTitle = try? c.decodeIfPresent(String.self, forKey: .customTitle)
+        isFromOlderBuild = !c.contains(.folderID) && !c.contains(.customTitle)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(url, forKey: .url)
+        try c.encode(title, forKey: .title)
+        try c.encode(tier, forKey: .tier)
+        try c.encodeIfPresent(spaceID, forKey: .spaceID)
+        try c.encode(order, forKey: .order)
+        try c.encodeIfPresent(tileHex, forKey: .tileHex)
+        try c.encodeIfPresent(glyph, forKey: .glyph)
+        // Written even when empty, so a payload without them is known to come from an older build.
+        try c.encode(folderID, forKey: .folderID)
+        try c.encode(customTitle, forKey: .customTitle)
+    }
+
+    public static func == (a: SyncedTab, b: SyncedTab) -> Bool {
+        a.id == b.id && a.url == b.url && a.title == b.title && a.tier == b.tier && a.spaceID == b.spaceID
+            && a.order == b.order && a.tileHex == b.tileHex && a.glyph == b.glyph
+            && a.folderID == b.folderID && a.customTitle == b.customTitle
     }
 }
 
@@ -182,6 +256,7 @@ public struct DeviceTabs: Codable, Equatable, Sendable {
 /// Any synced value.
 public enum SyncValue: Codable, Equatable, Sendable {
     case space(SyncedSpace)
+    case folder(SyncedFolder)
     case tab(SyncedTab)
     case visit(SyncedVisit)
     case device(DeviceTabs)
@@ -189,6 +264,7 @@ public enum SyncValue: Codable, Equatable, Sendable {
     public var id: SyncID {
         switch self {
         case .space(let space): SyncID(.space, space.id.uuidString)
+        case .folder(let folder): SyncID(.folder, folder.id.uuidString)
         case .tab(let tab): SyncID(.tab, tab.id.uuidString)
         case .visit(let visit): SyncID(.visit, visit.key)
         case .device(let device): SyncID(.device, device.deviceID.uuidString)
@@ -201,6 +277,7 @@ public enum SyncValue: Codable, Equatable, Sendable {
         let encoder = JSONEncoder()
         switch self {
         case .space(let v): return try encoder.encode(v)
+        case .folder(let v): return try encoder.encode(v)
         case .tab(let v): return try encoder.encode(v)
         case .visit(let v): return try encoder.encode(v)
         case .device(let v): return try encoder.encode(v)
@@ -211,6 +288,7 @@ public enum SyncValue: Codable, Equatable, Sendable {
         let decoder = JSONDecoder()
         switch kind {
         case .space: self = .space(try decoder.decode(SyncedSpace.self, from: payload))
+        case .folder: self = .folder(try decoder.decode(SyncedFolder.self, from: payload))
         case .tab: self = .tab(try decoder.decode(SyncedTab.self, from: payload))
         case .visit: self = .visit(try decoder.decode(SyncedVisit.self, from: payload))
         case .device: self = .device(try decoder.decode(DeviceTabs.self, from: payload))

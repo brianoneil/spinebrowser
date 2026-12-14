@@ -309,9 +309,11 @@ final class BrowserStore {
         if let renamingTabID, tab(id: renamingTabID) == nil { self.renamingTabID = nil }
     }
 
-    /// Sync matched a Space or tab this device made to one already in iCloud. The window follows.
-    func remap(spaces: [UUID: UUID], tabs: [UUID: UUID]) {
-        guard !spaces.isEmpty || !tabs.isEmpty else { return }
+    /// Sync matched a Space, folder or tab this device made to one already in iCloud. The window follows.
+    func remap(spaces: [UUID: UUID], tabs: [UUID: UUID], folders: [UUID: UUID] = [:]) {
+        guard !spaces.isEmpty || !tabs.isEmpty || !folders.isEmpty else { return }
+        if let open = openFolderID, let to = folders[open] { openFolderID = to }
+        if let renaming = renamingFolderID, let to = folders[renaming] { renamingFolderID = to }
         let moved = panes.map { pane in
             var pane = pane
             pane.spaceID = spaces[pane.spaceID] ?? pane.spaceID
