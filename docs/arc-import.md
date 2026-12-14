@@ -35,8 +35,8 @@ This is the data the import has to handle on day one. Counts only.
 - **Pinned:** 36 tabs and 8 folders. Personal holds `Treks` → `Trek - 2026 / 2025 / 2023 / 2024 / Future treks`, plus `Camping` and `Pull Requests`. Folders nest **two levels deep**, and two are empty.
 - **20 of 43 tabs carry a name you gave them**, not the page's title.
 - **One bookmarklet**, a `javascript:` URL that checks a response header, pinned as a tab.
-- **History:** 1,002 pages, 1,476 visits, 225 pages visited twice or more.
-- **Archive:** 192 tabs, 87 archived by the timer, 105 by hand.
+- **History:** 1,002 pages, 1,476 visits, 225 pages visited twice or more. (Read again at import time: 966 rows, 898 pages once `#fragment` links fold into their page, which is how Spine keeps history.)
+- **Archive:** 192 tabs, 87 archived by the timer, 105 by hand. (190 at import time: the archive moves.)
 - **Extensions:** Proton Pass, Raindrop.io, Capital One Shopping, Rakuten.
 - **Search engine:** Google.
 - **One routing rule:** `meet.google.com` opens in the most recent Space. Other apps' links open in Little Arc.
@@ -124,6 +124,13 @@ Arc ties Favorites to a profile. In Spine a profile belongs to a Space, and Esse
 ---
 
 ## How the import works
+
+**Built.** What shipped is in §4.20 of the [spec](mvp-spec.md). This section is the plan it was built from, with four things that changed along the way:
+
+- **Ways in.** Settings and the command bar. Arc isn't offered on first run: nothing nags.
+- **Extensions** are on the last screen, after the import, not in the preview.
+- **Space colours.** A Space joining one you have keeps its own cloth. A new one takes the nearest cloth no other Space wears, so on Brian's data Money gets Moss and Treks gets Ochre.
+- **The record of what came in** lives beside the rest of Spine's state (`ArcImport.json` in Spine's own data folder). Past eight Spaces, the extra ones start switched off in the preview.
 
 ### Where it starts
 
