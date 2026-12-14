@@ -19,11 +19,14 @@ final class Library {
     private(set) var pairs: [TabPair] = []
     /// Folders in Pinned, every Space's together. Shared, like the tabs they hold.
     private(set) var folders: [TabFolder] = []
+    /// Profiles beyond Main, each a set of cookies and site data a Space can use. Kept on this device.
+    private(set) var profiles: [Profile] = []
     /// Nil turns auto-archive off.
     private(set) var archiveAfterHours: Double? = 12
     private(set) var settings = BrowserSettings()
     var runtime: [UUID: TabRuntime] = [:]
-    /// Bumps when every web view is thrown away, so the hosts on screen build fresh ones.
+    /// Bumps when every web view is thrown away, or a shown tab's is rebuilt under another profile,
+    /// so the hosts on screen build fresh ones.
     private(set) var webGeneration = 0
     /// What a finger is carrying right now. Shared, so a tab carried across to another window
     /// still lights that window's drop zones.
@@ -75,6 +78,7 @@ final class Library {
         sweepArchive()
         // Extensions start with the browser, not with the first page: their workers run either way.
         _ = extensions
+        engine.removeLeftoverStores()
     }
 
     // MARK: Lookups
@@ -434,6 +438,9 @@ final class Library {
 
     func setTier(_ tier: TabTier, for tabID: UUID, spaceID fallbackSpace: UUID) {
         guard let i = tabs.firstIndex(where: { $0.id == tabID }) else { return }
+        // Essentials use Main, so a tab crossing that line can change profile.
+        let before = profilesByTab()
+        defer { rebuildPages(changedSince: before) }
         tabLeaves(tabID)
         var tab = tabs.remove(at: i)
         tab.tier = tier
@@ -460,6 +467,8 @@ final class Library {
 
     func move(_ tabID: UUID, toSpace spaceID: UUID) {
         guard let i = tabs.firstIndex(where: { $0.id == tabID }), tabs[i].tier != .essential else { return }
+        let before = profilesByTab()
+        defer { rebuildPages(changedSince: before) }
         // Folders belong to a Space, so the tab arrives at the top of Pinned.
         tabLeaves(tabID)
         tabs[i].folderID = nil
@@ -834,6 +843,75 @@ final class Library {
         idle.forEach { engine.park($0.id) }
     }
 
+    // MARK: Profiles
+
+    /// A new profile, with no cookies or site data yet. Its data store is made on first use.
+    @discardableResult
+    func addProfile(name: String) -> Profile {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let profile = Profile(name: trimmed.isEmpty ? Profile.untitled : trimmed)
+        profiles.append(profile)
+        scheduleSave()
+        return profile
+    }
+
+    /// An empty name keeps the old one. Main has no record, so it can't be renamed.
+    func renameProfile(_ profileID: UUID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let i = profiles.firstIndex(where: { $0.id == profileID }),
+              profiles[i].name != trimmed else { return }
+        profiles[i].name = trimmed
+        scheduleSave()
+    }
+
+    /// Its Spaces go back to Main, their tabs start over there, and its website data is removed.
+    func deleteProfile(_ profileID: UUID) {
+        guard profiles.contains(where: { $0.id == profileID }) else { return }
+        let before = profilesByTab()
+        for i in spaces.indices where spaces[i].profileID == profileID { spaces[i].profileID = nil }
+        profiles.removeAll { $0.id == profileID }
+        rebuildPages(changedSince: before)
+        // A page a sign-in window opened keeps its opener's profile, whatever its tab's is.
+        let leftovers = engine.releasePages(of: profileID)
+        leftovers.forEach(dropPageState)
+        if !shownTabIDs.isDisjoint(with: leftovers) { webGeneration += 1 }
+        engine.removeData(of: profileID)
+        scheduleSave()
+    }
+
+    /// Changing a Space's profile rebuilds its tabs' pages under the new one: they reload where
+    /// they were, and their back history starts over. Nil is Main.
+    func setProfile(_ profileID: UUID?, forSpace spaceID: UUID) {
+        guard let i = spaces.firstIndex(where: { $0.id == spaceID }), spaces[i].profileID != profileID,
+              profileID.map({ id in profiles.contains { $0.id == id } }) ?? true else { return }
+        let before = profilesByTab()
+        spaces[i].profileID = profileID
+        rebuildPages(changedSince: before)
+        scheduleSave()
+    }
+
+    /// Every tab's profile, to compare with after a change.
+    private func profilesByTab() -> [UUID: UUID?] {
+        Dictionary(tabs.map { ($0.id, profileID(for: $0)) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Tabs whose profile changed since `before` lose their page; it's made again under the new
+    /// profile at the address it had. Only those tabs: a sign-in window kept on its opener's
+    /// profile stays put until its own tab moves.
+    private func rebuildPages(changedSince before: [UUID: UUID?]) {
+        let moved = tabs.filter { tab in before[tab.id].map { $0 != profileID(for: tab) } ?? false }.map(\.id)
+        let rebuilt = moved.filter { engine.rebuildPage($0) }
+        guard !rebuilt.isEmpty else { return }
+        rebuilt.forEach(dropPageState)
+        if !shownTabIDs.isDisjoint(with: rebuilt) { webGeneration += 1 }
+    }
+
+    /// What belonged to a page that's gone: its loading state and its Reader.
+    private func dropPageState(_ tabID: UUID) {
+        runtime[tabID] = nil
+        forgetReader(tabID)
+    }
+
     // MARK: Settings
 
     func updateSettings(_ change: (inout BrowserSettings) -> Void) {
@@ -1007,7 +1085,7 @@ final class Library {
             focusedPaneIndex: primary.focusedPaneIndex, spineState: primary.spineState,
             archiveAfterHours: archiveAfterHours, lastTabBySpace: primary.lastTabBySpace,
             settings: settings, pairs: pairs, shownPairID: primary.shownPairID,
-            windows: savedWindows, folders: folders
+            windows: savedWindows, folders: folders, profiles: profiles
         )
     }
 
@@ -1032,6 +1110,7 @@ final class Library {
         pairs = validPairs(snapshot.pairs ?? [])
         folders = snapshot.folders ?? []
         tidyFolders()
+        profiles = snapshot.profiles ?? []
         savedWindows = snapshot.windows ?? [:]
         if savedWindows.isEmpty {
             unclaimedWindow = WindowSnapshot(
@@ -1088,12 +1167,21 @@ extension Library {
     /// Takes what sync merged: Spaces, Essentials, Pinned and history as every device now has them.
     /// Today tabs are this device's own and stay, unless their Space went.
     func adoptSynced(spaces synced: [SyncedSpace], tabs syncedTabs: [SyncedTab], visits: [SyncedVisit], change: SyncChange) {
+        let before = profilesByTab()
+        defer { rebuildPages(changedSince: before) }
+        // Profiles stay on this device, so each Space keeps its own across the rebuild, under
+        // its new id if sync matched it to one already in iCloud.
+        var keptProfiles = Dictionary(spaces.map { ($0.id, $0.profileID) }, uniquingKeysWith: { a, _ in a })
+        for (old, new) in change.remappedSpaces {
+            if let kept = keptProfiles[old] { keptProfiles.updateValue(kept, forKey: new) }
+        }
         followRemaps(spaces: change.remappedSpaces, tabs: change.remappedTabs)
 
         // A Space list can't go empty; a device always keeps one.
         if !synced.isEmpty {
             let next = synced.map {
-                Space(id: $0.id, name: $0.name, emoji: $0.emoji, binding: SpaceBinding(rawValue: $0.binding) ?? .graphite)
+                Space(id: $0.id, name: $0.name, emoji: $0.emoji, binding: SpaceBinding(rawValue: $0.binding) ?? .graphite,
+                      profileID: keptProfiles[$0.id] ?? nil)
             }
             if next != spaces { spaces = next }
         }
@@ -1271,6 +1359,8 @@ struct Snapshot: Codable {
     var windows: [UUID: WindowSnapshot]?
     /// Optional so state saved before folders still loads.
     var folders: [TabFolder]?
+    /// Optional so state saved before profiles still loads.
+    var profiles: [Profile]?
 }
 
 /// Local-only state: one JSON file in Application Support. No accounts, no telemetry.
@@ -1338,5 +1428,6 @@ extension Snapshot {
         shownPairID = c.decodeNoting(UUID.self, forKey: .shownPairID)
         windows = c.decodeNoting([UUID: WindowSnapshot].self, forKey: .windows)
         folders = c.decodeLossy([TabFolder].self, forKey: .folders)
+        profiles = c.decodeLossy([Profile].self, forKey: .profiles)
     }
 }

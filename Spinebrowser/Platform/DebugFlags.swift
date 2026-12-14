@@ -54,7 +54,8 @@ extension DebugFlags {
     /// - SPINE_THEME=day or night, whatever the system is wearing.
     /// - SPINE_OPEN_FOLDER=Treks: that folder's card from the strip, or the folder in place in the Sidebar.
     /// - SPINE_STAGE="wait:1;card:Treks;wait:1;select:Basecamp Dolomites": steps, run in order.
-    ///   card, close, fold, select, file (tab>folder), unfile, new, rename, delete, spine, wait.
+    ///   card, close, fold, select, file (tab>folder), unfile, new, rename, delete, spine, wait,
+    ///   profiles (see ProfileProbe; profiles:leave and profiles:check test a quit mid-removal).
     @MainActor
     static func stage(_ store: BrowserStore) async {
         if let state = value("SPINE_SPINE").flatMap(SpineState.init(rawValue:)) { store.setSpine(state) }
@@ -87,6 +88,7 @@ extension DebugFlags {
             case "rename": if let folder = folder(argument) { store.beginRenaming(folder.id) }
             case "delete": if let folder = folder(argument) { store.deleteFolder(folder.id) }
             case "spine": if let state = SpineState(rawValue: argument) { store.setSpine(state) }
+            case "profiles": await ProfileProbe.run(store, mode: argument)
             default: break
             }
         }

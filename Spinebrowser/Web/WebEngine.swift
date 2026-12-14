@@ -4,6 +4,7 @@ import AppKit
 import UIKit
 #endif
 import WebKit
+import os
 
 /// Owns one WKWebView per loaded tab. Switching tabs re-parents a live view, so nothing
 /// reloads and scroll, form input and in-flight loads survive.
@@ -24,7 +25,17 @@ final class WebEngine: NSObject {
     /// back instantly. A spare waits warm, so even the first Reader doesn't wait on a new process.
     private var readerPages: [UUID: ReaderPageController] = [:]
     private var spareReaderPage: ReaderPageController?
+    /// Main's configuration, on WebKit's default data store. Every other profile's is a copy of it.
     private let configuration = WKWebViewConfiguration()
+    /// Each profile's configuration and data store, made on first use. Main has neither: it's the
+    /// configuration above and `WKWebsiteDataStore.default()`.
+    private var profileConfigurations: [UUID: WKWebViewConfiguration] = [:]
+    private var dataStores: [UUID: WKWebsiteDataStore] = [:]
+    /// The profile each tab's page, live or parked, was made under. Nil is Main.
+    private var pageProfiles: [UUID: UUID?] = [:]
+    private var glanceProfiles: [UUID: UUID?] = [:]
+    /// Where a page rebuilt under another profile picks up, in place of the tab's saved address.
+    private var resumeURLs: [UUID: URL] = [:]
     private var blocker: ContentBlocker?
     /// Drag position where the pill last changed, so it takes a deliberate pull to flip it back.
     private var panAnchor: CGFloat = 0
@@ -32,7 +43,7 @@ final class WebEngine: NSObject {
     init(library: Library) {
         self.library = library
         super.init()
-        // One shared cookie jar in MVP. Per-space data stores arrive with Profiles.
+        // Main's cookie jar. Other profiles copy this configuration with a store of their own.
         configuration.websiteDataStore = .default()
         // Every page shares the extension controller, so content scripts reach all of them.
         configuration.webExtensionController = library.extensions.controller
@@ -200,13 +211,123 @@ final class WebEngine: NSObject {
         tabIDs.forEach(reload)
     }
 
-    /// Cookies, local storage, caches: everything the shared data store holds, plus the
+    // MARK: Profiles
+
+    #if DEBUG
+    private static let profileLog = Logger(subsystem: "Spinebrowser", category: "Profiles")
+    #endif
+
+    /// A profile's data store, made the first time it's asked for. Nil is Main.
+    func dataStore(for profileID: UUID?) -> WKWebsiteDataStore {
+        guard let profileID else { return configuration.websiteDataStore }
+        if let store = dataStores[profileID] { return store }
+        let store = WKWebsiteDataStore(forIdentifier: profileID)
+        dataStores[profileID] = store
+        return store
+    }
+
+    /// The configuration pages of a profile use: Main's, down to the content blocker, the user
+    /// scripts and the extension controller, with only the data store its own.
+    func pageConfiguration(for profileID: UUID?) -> WKWebViewConfiguration {
+        guard let profileID else { return configuration }
+        if let made = profileConfigurations[profileID] { return made }
+        // A copy shares the original's content controller and extension controller.
+        guard let made = configuration.copy() as? WKWebViewConfiguration else { return configuration }
+        made.websiteDataStore = dataStore(for: profileID)
+        profileConfigurations[profileID] = made
+        return made
+    }
+
+    /// The tab's page was made under another profile than its tab now uses: it goes, and comes
+    /// back under the right one at the address it was showing. Its back history starts over.
+    /// True when there was a page to rebuild.
+    func rebuildPage(_ tabID: UUID) -> Bool {
+        guard let made = pageProfiles[tabID], let library, let tab = library.tab(id: tabID),
+              made != library.profileID(for: tab) else { return false }
+        let at = views[tabID]?.url
+        discard(tabID)
+        if let at, WebEngine.isPage(at) { resumeURLs[tabID] = at }
+        return true
+    }
+
+    /// Lets go of every page made under a profile: tabs' and Glances'. Its data store can't be
+    /// removed while a web view still uses it. Returns the tabs that lost their page.
+    func releasePages(of profileID: UUID) -> Set<UUID> {
+        let tabIDs = Set(pageProfiles.filter { $0.value == profileID }.keys)
+        tabIDs.forEach(discard)
+        for (id, profile) in glanceProfiles where profile == profileID { releaseGlance(id) }
+        return tabIDs
+    }
+
+    /// Removes a deleted profile's data store and everything in it. WebKit refuses while a web
+    /// view it released is still going away, so a refusal waits and tries again. Until it's gone
+    /// the id stays on a list, so a quit halfway still ends with the data removed next launch.
+    func removeData(of profileID: UUID) {
+        profileConfigurations[profileID] = nil
+        dataStores[profileID] = nil
+        Self.storesToRemove.insert(profileID)
+        Task { @MainActor in await removeStore(profileID, tries: 6) }
+    }
+
+    /// Next launch, the stores of profiles deleted before removal finished.
+    func removeLeftoverStores() {
+        let owned = Set(library?.profiles.map(\.id) ?? [])
+        // A profile that exists again keeps its store: only ids no profile owns go.
+        Self.storesToRemove.subtract(owned)
+        for id in Self.storesToRemove { Task { @MainActor in await removeStore(id, tries: 3) } }
+    }
+
+    private func removeStore(_ profileID: UUID, tries: Int) async {
+        for attempt in 0..<tries {
+            do {
+                try await WKWebsiteDataStore.remove(forIdentifier: profileID)
+                Self.storesToRemove.remove(profileID)
+                #if DEBUG
+                Self.profileLog.notice("Removed data store \(profileID, privacy: .public) on try \(attempt + 1)")
+                #endif
+                return
+            } catch {
+                #if DEBUG
+                Self.profileLog.notice("Data store \(profileID, privacy: .public) not removed yet: \(error.localizedDescription, privacy: .public)")
+                #endif
+                try? await Task.sleep(for: .milliseconds(250 << attempt))
+            }
+        }
+    }
+
+    /// Ids of deleted profiles whose stores aren't gone yet, kept per data folder.
+    private static var storesToRemove: Set<UUID> {
+        get {
+            let saved = UserDefaults.standard.stringArray(forKey: storesToRemoveKey) ?? []
+            return Set(saved.compactMap(UUID.init(uuidString:)))
+        }
+        set {
+            if newValue.isEmpty {
+                UserDefaults.standard.removeObject(forKey: storesToRemoveKey)
+            } else {
+                UserDefaults.standard.set(newValue.map(\.uuidString).sorted(), forKey: storesToRemoveKey)
+            }
+        }
+    }
+    private static var storesToRemoveKey: String { "\(DebugFlags.dataFolder).profileStoresToRemove" }
+
+    /// Cookies, local storage, caches: everything every profile's data store holds, plus the
     /// app-wide URL cache and cookies the favicon fetches use.
     func removeWebsiteData() async {
         await configuration.websiteDataStore.removeData(
             ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
             modifiedSince: .distantPast
         )
+        let owned = Set(library?.profiles.map(\.id) ?? [])
+        for id in owned {
+            await dataStore(for: id).removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        }
+        // Stores on disk that no profile owns count too: a deleted profile's whose removal never
+        // finished. Opened just for this and not kept, so they don't stay in use.
+        for id in Set(await WKWebsiteDataStore.allDataStoreIdentifiers).subtracting(owned) {
+            await WKWebsiteDataStore(forIdentifier: id)
+                .removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        }
         URLCache.shared.removeAllCachedResponses()
         HTTPCookieStorage.shared.removeCookies(since: .distantPast)
     }
@@ -215,24 +336,32 @@ final class WebEngine: NSObject {
     func discardAll() {
         for tabID in Array(views.keys) { release(tabID) }
         parked.removeAll()
+        pageProfiles.removeAll()
+        resumeURLs.removeAll()
     }
 
     func webView(for tabID: UUID) -> WKWebView? {
         if let existing = views[tabID] { return existing }
-        guard let tab = library?.tab(id: tabID) else { return nil }
+        guard let library, let tab = library.tab(id: tabID) else { return nil }
+        let profileID = library.profileID(for: tab)
 
-        // An extension's own page runs in that extension's process, with its configuration.
-        let view = makeTabView(configuration: library?.extensions.configuration(for: tab.url) ?? configuration, tabID: tabID)
+        // An extension's own page runs in that extension's process, with its configuration, on
+        // the extension controller's data store (Main's), whichever profile its tab is on.
+        let view = makeTabView(
+            configuration: library.extensions.configuration(for: tab.url) ?? pageConfiguration(for: profileID),
+            tabID: tabID, profileID: profileID
+        )
 
         if let state = parked.removeValue(forKey: tabID) {
             view.interactionState = state
-        } else if let url = tab.url {
-            homeNavigations[tabID] = view.load(URLRequest(url: url))
+        } else if let url = resumeURLs.removeValue(forKey: tabID) ?? tab.url {
+            let navigation = view.load(URLRequest(url: url))
+            if url == tab.url { homeNavigations[tabID] = navigation }
         }
         return view
     }
 
-    private func makeTabView(configuration: WKWebViewConfiguration, tabID: UUID) -> WKWebView {
+    private func makeTabView(configuration: WKWebViewConfiguration, tabID: UUID, profileID: UUID?) -> WKWebView {
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -247,6 +376,7 @@ final class WebEngine: NSObject {
         view.scrollView.panGestureRecognizer.addTarget(self, action: #selector(scrollPanned(_:)))
         #endif
         views[tabID] = view
+        pageProfiles.updateValue(profileID, forKey: tabID)
         observe(view, tabID: tabID)
         #if os(iOS)
         enableDragging(in: view)
@@ -259,6 +389,7 @@ final class WebEngine: NSObject {
 
     func load(_ url: URL, in tabID: UUID) {
         parked[tabID] = nil
+        resumeURLs[tabID] = nil
         if let view = views[tabID] {
             let navigation = view.load(URLRequest(url: url))
             homeNavigations[tabID] = url == library?.tab(id: tabID)?.url ? navigation : nil
@@ -293,6 +424,8 @@ final class WebEngine: NSObject {
 
     func discard(_ tabID: UUID) {
         parked[tabID] = nil
+        pageProfiles[tabID] = nil
+        resumeURLs[tabID] = nil
         release(tabID)
     }
 
@@ -332,10 +465,13 @@ final class WebEngine: NSObject {
 
     // MARK: Glance
 
-    /// The live page in a Glance card, made on first ask.
+    /// The live page in a Glance card, made on first ask, under the profile of the tab it came from.
     func glanceView(for glance: Glance) -> WKWebView {
         if let existing = glanceViews[glance.id] { return existing }
-        let view = WKWebView(frame: .zero, configuration: configuration)
+        let source = glance.sourceTabID.flatMap { library?.tab(id: $0) }
+        let profileID = source.flatMap { library?.profileID(for: $0) }
+        let view = WKWebView(frame: .zero, configuration: pageConfiguration(for: profileID))
+        glanceProfiles.updateValue(profileID, forKey: glance.id)
         view.navigationDelegate = self
         view.uiDelegate = self
         view.allowsBackForwardNavigationGestures = true
@@ -368,6 +504,7 @@ final class WebEngine: NSObject {
     func glanceURL(_ id: UUID) -> URL? { glanceViews[id]?.url }
 
     func releaseGlance(_ id: UUID) {
+        glanceProfiles[id] = nil
         glanceObservers.removeValue(forKey: id)?.forEach { $0.invalidate() }
         if let view = glanceViews.removeValue(forKey: id) {
             view.stopLoading()
@@ -376,12 +513,20 @@ final class WebEngine: NSObject {
     }
 
     /// Keeping a Glance hands its live page to the new tab, so nothing reloads and the scroll stays put.
+    /// Kept in a Space on another profile, the page can't come along: the tab loads fresh there.
     @discardableResult
     func adoptGlance(_ id: UUID, as tabID: UUID) -> Bool {
+        let profileID = glanceProfiles[id] ?? nil
+        guard let library, let tab = library.tab(id: tabID), library.profileID(for: tab) == profileID else {
+            releaseGlance(id)
+            return false
+        }
+        glanceProfiles[id] = nil
         glanceObservers.removeValue(forKey: id)?.forEach { $0.invalidate() }
         guard let view = glanceViews.removeValue(forKey: id) else { return false }
         parked[tabID] = nil
         views[tabID] = view
+        pageProfiles.updateValue(profileID, forKey: tabID)
         view.allowsLinkPreview = true
         #if os(iOS)
         view.isFindInteractionEnabled = true
@@ -573,9 +718,13 @@ extension WebEngine {
         // their own holding the view WebKit asked for, never a Glance or a fresh load.
         let isScripted = navigationAction.navigationType != .linkActivated
         if isScripted, Self.isPage(url) {
+            // WebKit's configuration carries the opener's data store, so the window shares its
+            // sign-in even when its tab lands in a Space on another profile.
+            let openerProfile = tabID(for: webView).flatMap { pageProfiles[$0] }
+                ?? glanceViews.first { $0.value === webView }.flatMap { glanceProfiles[$0.key] } ?? nil
             guard let newID = library?.pageOpened(url, from: tabID(for: webView)) else { return nil }
             parked[newID] = nil
-            return makeTabView(configuration: configuration, tabID: newID)
+            return makeTabView(configuration: configuration, tabID: newID, profileID: openerProfile)
         }
         if let tabID = glancesOffSite(url, from: webView) {
             library?.peek(url, from: tabID, origin: WebContainerView.recentPress)
