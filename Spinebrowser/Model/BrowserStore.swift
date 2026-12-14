@@ -415,7 +415,7 @@ final class BrowserStore {
 
     /// Loads typed input in the focused tab, or in a fresh tab when nothing is focused.
     func navigate(_ text: String) {
-        guard let url = NavigationInput.destination(for: text) else { return }
+        guard let url = settings.destination(for: text) else { return }
         open(url)
     }
 

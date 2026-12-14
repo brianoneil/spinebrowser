@@ -446,7 +446,7 @@ enum CommandModel {
         if typed.hasPrefix("www.") { typed.removeFirst(4) }
         guard !typed.isEmpty else { return nil }
         let wantsPath = typed.contains("/")
-        let searchHost = searchEngineHost
+        let searchHost = store.settings.searchHost
 
         /// The ways an address can be typed: "wik" finds en.wikipedia.org because any part of
         /// the host can start it, short of the TLD. Paths only once you've typed a slash.
@@ -527,17 +527,9 @@ enum CommandModel {
         return CommandCompletion(suffix: best.suffix, result: result)
     }
 
-    /// The search engine's host. It never completes or counts as Frequent: every search would
-    /// otherwise make it your top site.
-    private static var searchEngineHost: String? {
-        NavigationInput.destination(for: "spine search")?.host().map {
-            $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0
-        }
-    }
-
     private static func frequentCandidates(in store: BrowserStore) -> [Visit] {
         store.library.history.frequentSites(
-            in: store.focusedPane.spaceID, excludingHosts: Set([searchEngineHost].compactMap { $0 })
+            in: store.focusedPane.spaceID, excludingHosts: Set([store.settings.searchHost].compactMap { $0 })
         )
     }
 
@@ -657,7 +649,7 @@ enum CommandModel {
 
         if !query.isEmpty {
             // Go-to is the top hit; searching stays here as the fallback.
-            if let url = NavigationInput.destination(for: query), NavigationInput.explicitURL(query) == nil {
+            if let url = store.settings.destination(for: query), NavigationInput.explicitURL(query) == nil {
                 results.append(
                     CommandResult(id: "search", kind: .open(url), title: "Search “\(query)”\(side)", symbol: "magnifyingglass")
                 )

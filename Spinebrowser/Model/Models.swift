@@ -150,6 +150,10 @@ struct BrowserSettings: Codable, Equatable {
     var reader = ReaderPreferences()
     /// Pro: Spaces, Essentials, Pinned, history and open tabs go to iCloud and every install.
     var syncsWithICloud = false
+    /// Where a search from the command bar goes. Local to this device.
+    var searchEngine = SearchEngine.duckDuckGo
+    /// The address Custom searches with, `%s` where the query goes. Empty until you set one.
+    var customSearchTemplate = ""
 
     init() {}
 
@@ -168,6 +172,9 @@ struct BrowserSettings: Codable, Equatable {
             ?? defaults.sidebarWidth
         reader = (try? c.decodeIfPresent(ReaderPreferences.self, forKey: .reader)) ?? defaults.reader
         syncsWithICloud = (try? c.decodeIfPresent(Bool.self, forKey: .syncsWithICloud)) ?? defaults.syncsWithICloud
+        searchEngine = (try? c.decodeIfPresent(SearchEngine.self, forKey: .searchEngine)) ?? defaults.searchEngine
+        customSearchTemplate = (try? c.decodeIfPresent(String.self, forKey: .customSearchTemplate))
+            ?? defaults.customSearchTemplate
     }
 }
 
@@ -302,13 +309,12 @@ struct TabRuntime: Equatable {
 
 enum NavigationInput {
     /// Turns what the user typed into a destination: a URL when it reads like one, a search otherwise.
-    static func destination(for text: String) -> URL? {
+    /// Searches go to `engine`; Custom uses `customTemplate` and falls back to DuckDuckGo if it won't work.
+    static func destination(for text: String, engine: SearchEngine, customTemplate: String) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         if let url = explicitURL(trimmed) { return url }
-        var components = URLComponents(string: "https://duckduckgo.com/")
-        components?.queryItems = [URLQueryItem(name: "q", value: trimmed)]
-        return components?.url
+        return engine.searchURL(for: trimmed, customTemplate: customTemplate)
     }
 
     /// The first web link in some text: a bare address, or one inside a sentence.

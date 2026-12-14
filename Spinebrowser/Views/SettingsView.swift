@@ -156,6 +156,7 @@ private struct SettingsSpread: View {
 
             VStack(alignment: .leading, spacing: 28) {
                 AppearanceSection().alignmentGuide(.firstSection) { $0[.top] }
+                SearchSection()
                 ExtensionsSection()
                 AboutSection()
                 Colophon()
@@ -171,6 +172,7 @@ private struct SettingsStack: View {
             SettingsTitle()
             TabsSection()
             AppearanceSection()
+            SearchSection()
             #if os(macOS)
             DefaultBrowserSection()
             #endif
@@ -331,6 +333,80 @@ private struct AppearanceSection: View {
                 )
             }
         }
+    }
+}
+
+/// Where the command bar's searches go.
+private struct SearchSection: View {
+    @Environment(BrowserStore.self) private var store
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        SettingsSection(title: "Search") {
+            Menu {
+                Picker("Search with", selection: Binding(
+                    get: { store.settings.searchEngine },
+                    set: { engine in store.updateSettings { $0.searchEngine = engine } }
+                )) {
+                    ForEach(SearchEngine.allCases) { engine in
+                        Text(engine.label).tag(engine)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: {
+                HStack(spacing: 16) {
+                    Text("Search with").font(.body).foregroundStyle(p.text)
+                    Spacer(minLength: 0)
+                    Text(store.settings.searchEngine.label)
+                        .font(.body)
+                        .foregroundStyle(p.textSecondary)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(p.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .modifier(RowChrome())
+            .accessibilityLabel("Search with")
+            .accessibilityValue(store.settings.searchEngine.label)
+
+            if store.settings.searchEngine == .custom {
+                customTemplate
+            }
+        }
+    }
+
+    private var customTemplate: some View {
+        let template = store.settings.customSearchTemplate
+        let works = SearchEngine.isValidTemplate(template)
+        return VStack(alignment: .leading, spacing: 8) {
+            TextField("https://example.com/search?q=%s", text: Binding(
+                get: { store.settings.customSearchTemplate },
+                set: { text in store.updateSettings { $0.customSearchTemplate = text } }
+            ))
+            .font(.body)
+            .foregroundStyle(p.text)
+            .noAutocapitalization()
+            .autocorrectionDisabled()
+            .doneSubmitLabel()
+            .padding(.vertical, 12)
+            .padding(.horizontal, 16)
+            .background(p.sunken, in: Capsule())
+            .accessibilityLabel("Search address")
+
+            Text(works
+                 ? "%s stands for what you type."
+                 : "Use an http or https address with %s where your search goes. Until then Spine searches with DuckDuckGo.")
+                .font(.footnote)
+                .foregroundStyle(p.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .modifier(RowChrome())
     }
 }
 
