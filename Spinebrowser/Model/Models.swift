@@ -126,6 +126,8 @@ struct BrowserSettings: Codable, Equatable {
     /// The docked Sidebar's width, as last dragged.
     var sidebarWidth: CGFloat = Metrics.sidebarWidth
     var reader = ReaderPreferences()
+    /// Pro: Spaces, Essentials, Pinned, history and open tabs go to iCloud and every install.
+    var syncsWithICloud = false
 
     init() {}
 
@@ -143,6 +145,7 @@ struct BrowserSettings: Codable, Equatable {
             .map { min(max($0, Metrics.sidebarWidthRange.lowerBound), Metrics.sidebarWidthRange.upperBound) }
             ?? defaults.sidebarWidth
         reader = (try? c.decodeIfPresent(ReaderPreferences.self, forKey: .reader)) ?? defaults.reader
+        syncsWithICloud = (try? c.decodeIfPresent(Bool.self, forKey: .syncsWithICloud)) ?? defaults.syncsWithICloud
     }
 }
 

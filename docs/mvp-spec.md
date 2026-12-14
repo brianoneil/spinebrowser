@@ -388,7 +388,7 @@ Paper file **Spinebrowser** (https://app.paper.design/file/01M7FY98GFMEZV8Y6CCC1
 ## 10. Post-MVP roadmap (ordered)
 
 1. **Profiles / per-space data isolation** (Zen container-binding equivalent) — the #1 Arc/Zen differentiator deferred from MVP.
-2. **Sync** (end-to-end encrypted; iCloud-first).
+2. **Sync** (end-to-end encrypted; iCloud-first). Built as a Pro feature: see [sync.md](sync.md).
 3. **Boosts** (per-site appearance tweaks — tint, fonts, element zap; no JS injection initially).
 4. **AI assist** (on-device page summaries; opt-in "Browse for Me"-style answers).
 5. **Capture/Easel-lite** (live region capture that links back to source).

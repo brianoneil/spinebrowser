@@ -73,7 +73,7 @@ final class ProStore {
     }
 
     var entitlement: EntitlementInfo? { customerInfo?.entitlements[ProConfig.entitlementID] }
-    var isPro: Bool { entitlement?.isActive == true }
+    var isPro: Bool { DebugFlags.forcesPro || entitlement?.isActive == true }
 
     /// Runs `action` for Pro customers. Everyone else gets the paywall, and `action` runs if they buy.
     func requirePro(_ action: @escaping () -> Void) {

@@ -1,3 +1,4 @@
+import SpineSync
 import SwiftUI
 
 /// One field for addresses, search, tab switching, the archive and commands.
@@ -267,6 +268,8 @@ struct CommandResult: Identifiable {
         case visit(Visit)
         case pasteAndGo
         case archived(ArchivedTab)
+        /// A tab open on another device.
+        case remote(URL)
         case pin(UUID), unpin(UUID)
         case moveToSpace(UUID, UUID)
         case togglePair
@@ -330,6 +333,8 @@ enum CommandModel {
             if !frequent.isEmpty { sections.append(CommandSection(title: "Frequent", results: frequent)) }
             let recent = recentVisits(in: store, besides: frequent)
             if !recent.isEmpty { sections.append(CommandSection(title: "Recent", results: recent)) }
+            let remote = remoteTabs(matching: "", in: store)
+            if !remote.isEmpty { sections.append(CommandSection(title: "On your other devices", results: remote)) }
             if let actionSection { sections.append(actionSection) }
             return sections
         }
@@ -363,7 +368,51 @@ enum CommandModel {
             )
         }
         if !archived.isEmpty { sections.append(CommandSection(title: "Archive", results: archived)) }
+        let remote = remoteTabs(matching: query, in: store)
+        if !remote.isEmpty { sections.append(CommandSection(title: "On your other devices", results: remote)) }
         return sections
+    }
+
+    /// Tabs open on the customer's other installs, from sync. Empty, the bar shows the newest few;
+    /// typing matches title, address or the device's name. Pages already open here don't repeat.
+    private static func remoteTabs(matching query: String, in store: BrowserStore) -> [CommandResult] {
+        let devices = store.library.sync.otherDevices
+        guard !devices.isEmpty else { return [] }
+        let here = openURLs(in: store)
+        var seen = Set<URL>()
+        let candidates = devices.flatMap { device in
+            device.tabs.tabs.map { (tab: $0, device: device.tabs) }
+        }
+        .filter { item in
+            guard let page = History.key(for: item.tab.url), !here.contains(page) else { return false }
+            return seen.insert(page).inserted
+        }
+        let ranked: [(tab: RemoteTab, device: DeviceTabs)]
+        if query.isEmpty {
+            ranked = Array(candidates.sorted { $0.tab.lastActiveAt > $1.tab.lastActiveAt }.prefix(3))
+        } else {
+            ranked = candidates
+                .compactMap { item -> (Int, (tab: RemoteTab, device: DeviceTabs))? in
+                    let text = item.tab.title + " " + (item.tab.url.host() ?? "") + " " + item.device.name
+                    guard let s = score(query, text), s >= strongMatch else { return nil }
+                    return (s, item)
+                }
+                .sorted { $0.0 > $1.0 }
+                .prefix(4)
+                .map(\.1)
+        }
+        return ranked.map { item in
+            let symbol = switch item.device.platform {
+            case .mac: "laptopcomputer"
+            case .iPad: "ipad"
+            case .iPhone, .unknown: "iphone"
+            }
+            return CommandResult(
+                id: "remote-\(item.device.deviceID)-\(item.tab.id)", kind: .remote(item.tab.url),
+                title: item.tab.title.isEmpty ? (item.tab.url.host() ?? item.tab.url.absoluteString) : item.tab.title,
+                subtitle: "On \(item.device.name)", trailing: "Open", symbol: symbol
+            )
+        }
     }
 
     /// Names the window a result lands in, when there are two.
@@ -714,6 +763,7 @@ enum CommandModel {
         case .tab(let tab): store.select(tab.id)
         case .open(let url): store.open(url)
         case .visit(let visit): store.open(visit.url)
+        case .remote(let url): store.open(url)
         case .pasteAndGo:
             // Reading the clipboard is what raises iOS's paste alert, so it waits for the tap.
             if let url = Clipboard.firstLink() {

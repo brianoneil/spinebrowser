@@ -1,4 +1,5 @@
 import RevenueCat
+import SpineSync
 import SwiftUI
 #if os(macOS)
 import AppKit
@@ -149,6 +150,7 @@ private struct SettingsSpread: View {
                 TabsSection().alignmentGuide(.firstSection) { $0[.top] }
                 PrivacySection()
                 ProSection()
+                SyncSection()
             }
             .frame(width: columns.left, alignment: .leading)
 
@@ -175,6 +177,7 @@ private struct SettingsStack: View {
             PrivacySection()
             ExtensionsSection()
             ProSection()
+            SyncSection()
             AboutSection()
             Colophon()
         }
@@ -426,11 +429,119 @@ private struct ProSection: View {
     }
 }
 
+/// Pro. Spaces, kept tabs and history in the customer's own iCloud, and every install's open tabs.
+private struct SyncSection: View {
+    @Environment(BrowserStore.self) private var store
+    @Environment(ProStore.self) private var pro
+    @Environment(\.palette) private var p
+    @State private var isConfirmingRemoval = false
+    @State private var isRemoving = false
+    @State private var removalNote: String?
+
+    private var isOn: Bool { store.settings.syncsWithICloud && pro.isPro }
+
+    var body: some View {
+        let sync = store.library.sync
+        SettingsSection(title: "Sync") {
+            ToggleRow(
+                title: "Sync with iCloud",
+                detail: "Spaces, Essentials, Pinned and history follow you to every Mac, iPhone and iPad on your Apple Account. Open tabs show up on the others.",
+                isOn: Binding(
+                    get: { isOn },
+                    set: { on in
+                        if on {
+                            pro.requirePro { store.updateSettings { $0.syncsWithICloud = true } }
+                        } else {
+                            store.updateSettings { $0.syncsWithICloud = false }
+                        }
+                    }
+                ),
+                isLocked: !pro.isPro
+            )
+            if isOn {
+                let status = Self.describe(sync.status)
+                ValueRow(title: "Status", value: status.value, detail: status.detail)
+                ActionRow(title: "Sync now", detail: Self.devices(sync.otherDevices)) { sync.syncNow() }
+            }
+            if isOn || removalNote != nil {
+                removeRow(sync)
+            }
+        }
+    }
+
+    private func removeRow(_ sync: SyncService) -> some View {
+        Button {
+            isConfirmingRemoval = true
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Remove from iCloud…")
+                    .font(.body)
+                    .foregroundStyle(p.danger)
+                Text(isRemoving
+                     ? "Removing…"
+                     : removalNote ?? "Deletes what Spine keeps in iCloud and turns sync off here. This \(Platform.deviceName) keeps everything.")
+                    .font(.footnote)
+                    .foregroundStyle(p.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isRemoving)
+        .modifier(RowChrome())
+        .confirmationDialog("Remove Spine's data from iCloud?", isPresented: $isConfirmingRemoval, titleVisibility: .visible) {
+            Button("Remove from iCloud", role: .destructive) {
+                isRemoving = true
+                Task {
+                    do {
+                        store.updateSettings { $0.syncsWithICloud = false }
+                        try await sync.removeFromICloud()
+                        removalNote = "Removed. Sync is off on this \(Platform.deviceName)."
+                    } catch {
+                        removalNote = "iCloud didn't answer. Check your connection and try again."
+                    }
+                    isRemoving = false
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your Spaces, tabs and history stay on this \(Platform.deviceName). Devices that still have sync on upload theirs again.")
+        }
+    }
+
+    private static func describe(_ status: SyncService.Status) -> (value: String, detail: String?) {
+        switch status {
+        case .off, .starting: ("Connecting…", nil)
+        case .syncing: ("Syncing…", nil)
+        case .upToDate(let date): ("Up to date", "Last synced \(date.formatted(.relative(presentation: .named))).")
+        case .noAccount:
+            ("No iCloud", Platform.isMac
+                ? "Sign in with your Apple Account in System Settings, and turn on iCloud for Spine."
+                : "Sign in with your Apple Account in Settings, and turn on iCloud for Spine.")
+        case .failed(let message): ("Paused", "\(message) Spine tries again on its own.")
+        }
+    }
+
+    private static func devices(_ devices: [RemoteDevice]) -> String {
+        guard !devices.isEmpty else { return "No other devices yet. Turn on sync in Spine on your others." }
+        let names = devices.map(\.tabs.name).formatted(.list(type: .and))
+        return "Syncing with \(names)."
+    }
+}
+
 private struct AboutSection: View {
+    @Environment(BrowserStore.self) private var store
+    @Environment(ProStore.self) private var pro
+
     var body: some View {
         SettingsSection(title: "About") {
             ValueRow(title: "Version", value: Self.version)
-            ValueRow(title: "Your data", value: "On this \(Platform.deviceName)", detail: "No accounts and no telemetry.")
+            if store.settings.syncsWithICloud && pro.isPro {
+                ValueRow(title: "Your data", value: "Here and in your iCloud", detail: "End-to-end encrypted. No accounts and no telemetry.")
+            } else {
+                ValueRow(title: "Your data", value: "On this \(Platform.deviceName)", detail: "No accounts and no telemetry.")
+            }
         }
     }
 
@@ -672,7 +783,8 @@ private struct ClearDataRow: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This signs you out of every site and empties your history and the archive. Open tabs stay and reload fresh.")
+            Text("This signs you out of every site and empties your history and the archive. Open tabs stay and reload fresh."
+                 + (store.settings.syncsWithICloud ? " History clears on your other devices too." : ""))
         }
     }
 }

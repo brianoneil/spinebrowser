@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SpineSync
 import SwiftUI
 import WebKit
 
@@ -57,6 +58,8 @@ final class Library {
     /// Chrome extensions and the WebKit controller that runs them. Its own list is observed.
     @ObservationIgnored private(set) lazy var extensions = ExtensionStore(library: self)
     let favicons = FaviconStore()
+    /// Pro sync through iCloud. Idle until it's switched on.
+    @ObservationIgnored private(set) lazy var sync = SyncService(library: self)
 
     init() {
         if let snapshot = Persistence.load() {
@@ -683,6 +686,7 @@ final class Library {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled, let self else { return }
             Persistence.save(self.snapshot())
+            self.sync.localChanged()
         }
     }
 
@@ -691,6 +695,7 @@ final class Library {
         Persistence.save(snapshot())
         historySaveTask?.cancel()
         HistoryPersistence.save(history)
+        sync.localChanged()
     }
 
     private func scheduleHistorySave() {
@@ -699,6 +704,7 @@ final class Library {
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, let self else { return }
             HistoryPersistence.save(self.history)
+            self.sync.localChanged()
         }
     }
 
@@ -792,6 +798,119 @@ final class Library {
     }
 }
 
+// MARK: - Sync
+
+extension Library {
+    /// Takes what sync merged: Spaces, Essentials, Pinned and history as every device now has them.
+    /// Today tabs are this device's own and stay, unless their Space went.
+    func adoptSynced(spaces synced: [SyncedSpace], tabs syncedTabs: [SyncedTab], visits: [SyncedVisit], change: SyncChange) {
+        followRemaps(spaces: change.remappedSpaces, tabs: change.remappedTabs)
+
+        // A Space list can't go empty; a device always keeps one.
+        if !synced.isEmpty {
+            let next = synced.map {
+                Space(id: $0.id, name: $0.name, emoji: $0.emoji, binding: SpaceBinding(rawValue: $0.binding) ?? .graphite)
+            }
+            if next != spaces { spaces = next }
+        }
+        let spaceIDs = Set(spaces.map(\.id))
+
+        let existing = Dictionary(tabs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let kept: [BrowserTab] = syncedTabs.compactMap { synced in
+            if synced.tier == .pinned, synced.spaceID.map(spaceIDs.contains) != true { return nil }
+            var tab = existing[synced.id] ?? BrowserTab(id: synced.id, url: synced.url, title: synced.title, tier: .today, spaceID: nil)
+            tab.url = synced.url
+            tab.tier = synced.tier == .essential ? .essential : .pinned
+            tab.spaceID = synced.tier == .essential ? nil : synced.spaceID
+            // The page's own title, once it has loaded here, beats the one it was kept with.
+            if tab.title.isEmpty { tab.title = synced.title }
+            tab.tileHex = synced.tileHex ?? tab.tileHex
+            tab.glyph = synced.glyph ?? tab.glyph
+            return tab
+        }
+        let keptIDs = Set(kept.map(\.id))
+        let gone = tabs.filter { $0.tier != .today && !keptIDs.contains($0.id) }
+        let next = kept.filter { $0.tier == .essential } + kept.filter { $0.tier == .pinned }
+            + tabs.filter { $0.tier == .today && !keptIDs.contains($0.id) }
+        if next != tabs { tabs = next }
+        for tab in gone {
+            pairs.removeAll { $0.tabIDs.contains(tab.id) }
+            engine.discard(tab.id)
+            runtime[tab.id] = nil
+            forgetReader(tab.id)
+            extensions.tabClosed(tab.id)
+        }
+        for tab in kept where existing[tab.id] == nil { extensions.tabOpened(tab.id) }
+
+        // A Space deleted elsewhere: windows in it step to the first, and its Today tabs shelve,
+        // as they would had it been deleted here.
+        if let fallback = spaces.first?.id {
+            for window in liveWindows where window.panes.contains(where: { !spaceIDs.contains($0.spaceID) }) {
+                window.switchSpace(to: fallback)
+            }
+            tabs.filter { $0.tier == .today && $0.spaceID.map { !spaceIDs.contains($0) } == true }.forEach(shelve)
+        }
+
+        let merged = visits.map {
+            Visit(url: $0.url, title: $0.title, spaceID: $0.spaceID, visitCount: $0.visitCount,
+                  firstVisitedAt: $0.firstVisitedAt, lastVisitedAt: $0.lastVisitedAt, recentVisits: $0.recentVisits)
+        }
+        if merged != history.visits {
+            history.replace(with: merged)
+            scheduleHistorySave()
+        }
+        reconcileWindows()
+        scheduleSave()
+    }
+
+    /// Sync matched Spaces and tabs this device made before it first synced to ones already in
+    /// iCloud. Everything that pointed at the old ids points at the new ones.
+    private func followRemaps(spaces spaceMap: [UUID: UUID], tabs tabMap: [UUID: UUID]) {
+        guard !spaceMap.isEmpty || !tabMap.isEmpty else { return }
+        for i in tabs.indices {
+            if let spaceID = tabs[i].spaceID, let to = spaceMap[spaceID] { tabs[i].spaceID = to }
+        }
+        for i in archive.indices {
+            if let spaceID = archive[i].spaceID, let to = spaceMap[spaceID] { archive[i].spaceID = to }
+        }
+        // A matched tab takes over its twin's place: the twin goes, its page and Pair follow the new id.
+        for (old, new) in tabMap where tab(id: new) == nil {
+            if let i = tabs.firstIndex(where: { $0.id == old }) {
+                engine.discard(old)
+                runtime[old] = nil
+                forgetReader(old)
+                tabs[i].id = new
+            }
+        }
+        tabs.removeAll { tabMap[$0.id] != nil }
+        pairs = pairs.map { pair in
+            var pair = pair
+            pair.tabIDs = pair.tabIDs.map { tabMap[$0] ?? $0 }
+            return pair
+        }
+        pairs = validPairs(pairs)
+        liveWindows.forEach { $0.remap(spaces: spaceMap, tabs: tabMap) }
+        savedWindows = savedWindows.mapValues { $0.remapped(spaces: spaceMap, tabs: tabMap) }
+        unclaimedWindow = unclaimedWindow?.remapped(spaces: spaceMap, tabs: tabMap)
+    }
+}
+
+extension WindowSnapshot {
+    func remapped(spaces: [UUID: UUID], tabs: [UUID: UUID]) -> WindowSnapshot {
+        var copy = self
+        copy.panes = panes.map { pane in
+            var pane = pane
+            pane.spaceID = spaces[pane.spaceID] ?? pane.spaceID
+            pane.tabID = pane.tabID.map { tabs[$0] ?? $0 }
+            return pane
+        }
+        copy.lastTabBySpace = Dictionary(
+            lastTabBySpace.map { (spaces[$0.key] ?? $0.key, tabs[$0.value] ?? $0.value) }, uniquingKeysWith: { a, _ in a }
+        )
+        return copy
+    }
+}
+
 private struct WeakWindow {
     weak var store: BrowserStore?
 }
@@ -867,7 +986,7 @@ enum Persistence {
         guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             return nil
         }
-        return base.appendingPathComponent("Spinebrowser", isDirectory: true).appendingPathComponent("state.json")
+        return base.appendingPathComponent(DebugFlags.dataFolder, isDirectory: true).appendingPathComponent("state.json")
     }
 
     static func load() -> Snapshot? {

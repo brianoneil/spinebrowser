@@ -27,15 +27,11 @@ Turn on only what Apple has granted. Switching one on early breaks every build o
 
 ## 4. Turn on iOS (after the iPhone and iPad approval)
 
-- [ ] In `Spinebrowser.xcodeproj/project.pbxproj`, both Spinebrowser build configurations (Debug and Release) have this line:
+- [ ] Device builds sign with `Spinebrowser/Spinebrowser-Device.entitlements`, which holds iCloud and push for sync but not the browser key. Simulator builds sign with `Spinebrowser/Spinebrowser.entitlements`, which holds all three. Add the key to the device file:
   ```
-  "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Spinebrowser/Spinebrowser.entitlements;
+  /usr/libexec/PlistBuddy -c "Add :com.apple.developer.web-browser bool true" Spinebrowser/Spinebrowser-Device.entitlements
   ```
-  Change it in both to:
-  ```
-  CODE_SIGN_ENTITLEMENTS = Spinebrowser/Spinebrowser.entitlements;
-  ```
-  The entitlements file already holds the key. Today it only reaches simulator builds.
+  Once both files match, you can point both build configurations at one file and delete the other.
 - [ ] Build for a device with `-allowProvisioningUpdates` so Xcode pulls a fresh profile.
 
 ## 5. Turn on Mac (after the Mac approval)
@@ -44,7 +40,7 @@ Turn on only what Apple has granted. Switching one on early breaks every build o
   ```
   /usr/libexec/PlistBuddy -c "Add :com.apple.developer.web-browser.public-key-credential bool true" Mac/Spinebrowser-Mac.entitlements
   ```
-- [ ] Local Mac runs now need development signing (`-allowProvisioningUpdates`). Ad-hoc signing stops working because the key requires a provisioning profile.
+- [ ] Local Mac runs already use development signing (`-allowProvisioningUpdates`), since sync's iCloud entitlement needs a provisioning profile too. Nothing changes there.
 
 ## 6. Check it works
 

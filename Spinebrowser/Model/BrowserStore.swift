@@ -273,6 +273,21 @@ final class BrowserStore {
         lastTabBySpace = lastTabBySpace.filter { tab(id: $0.value) != nil }
     }
 
+    /// Sync matched a Space or tab this device made to one already in iCloud. The window follows.
+    func remap(spaces: [UUID: UUID], tabs: [UUID: UUID]) {
+        guard !spaces.isEmpty || !tabs.isEmpty else { return }
+        let moved = panes.map { pane in
+            var pane = pane
+            pane.spaceID = spaces[pane.spaceID] ?? pane.spaceID
+            pane.tabID = pane.tabID.map { tabs[$0] ?? $0 }
+            return pane
+        }
+        if moved != panes { panes = moved }
+        lastTabBySpace = Dictionary(
+            lastTabBySpace.map { (spaces[$0.key] ?? $0.key, tabs[$0.value] ?? $0.value) }, uniquingKeysWith: { a, _ in a }
+        )
+    }
+
     /// A tab moved to another space. The Pair keeps its tab, in the new space; a single page gives way.
     func tabMoved(_ tabID: UUID, to spaceID: UUID) {
         guard let index = paneIndex(showing: tabID) else { return }

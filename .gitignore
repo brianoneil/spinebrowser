@@ -10,3 +10,7 @@ docs/assets/icon-options/
 
 # Local Cloudflare CLI cache
 .cloudflare/
+
+# SwiftPM build output
+.build/
+.swiftpm/

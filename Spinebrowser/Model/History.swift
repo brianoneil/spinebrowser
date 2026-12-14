@@ -101,6 +101,11 @@ struct History {
         return true
     }
 
+    /// Takes the merged history from sync. Oldest visit first, as `record` keeps them.
+    mutating func replace(with visits: [Visit]) {
+        self.visits = Array(visits.suffix(Self.entryCap))
+    }
+
     mutating func removeAll() {
         visits.removeAll()
         lastRecorded.removeAll()
@@ -151,7 +156,7 @@ enum HistoryPersistence {
         guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             return nil
         }
-        return base.appendingPathComponent("Spinebrowser", isDirectory: true).appendingPathComponent("history.json")
+        return base.appendingPathComponent(DebugFlags.dataFolder, isDirectory: true).appendingPathComponent("history.json")
     }
 
     static func load() -> History {

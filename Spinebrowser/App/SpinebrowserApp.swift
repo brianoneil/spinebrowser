@@ -3,9 +3,18 @@ import SwiftUI
 
 @main
 struct SpinebrowserApp: App {
-    @State private var library = Library()
-    @State private var pro = ProStore()
+    @State private var library: Library
+    @State private var pro: ProStore
     @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        let library = Library()
+        let pro = ProStore()
+        _library = State(initialValue: library)
+        _pro = State(initialValue: pro)
+        // Sync runs while it's on and paid for, windows or none. Pro lapsing stops it; local data stays.
+        library.sync.follow { pro.isPro && (library.settings.syncsWithICloud || DebugFlags.forcesSync) }
+    }
 
     var body: some Scene {
         // Each window carries its own id, so it comes back to the tabs it had.
@@ -22,7 +31,12 @@ struct SpinebrowserApp: App {
         #endif
         .commands { BrowserCommands() }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { library.saveNow() }
+            if phase == .active {
+                library.sync.syncNow()
+            } else {
+                library.saveNow()
+                library.sync.saveLedgerNow()
+            }
         }
     }
 }
