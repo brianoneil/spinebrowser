@@ -609,6 +609,7 @@ private struct FolderCardTabRow: View {
             }
         }
         .contextMenu { TabMenu(tab: tab) }
+        .accessibilityLabel(tab.accessibleName)
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }

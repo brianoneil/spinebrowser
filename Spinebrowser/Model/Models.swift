@@ -34,7 +34,7 @@ struct BrowserTab: Identifiable, Codable, Equatable {
     var displayTitle: String {
         if let customTitle, !customTitle.isEmpty { return customTitle }
         if !title.isEmpty { return title }
-        return host ?? "New tab"
+        return host ?? (isBookmarklet ? Bookmarklet.untitled : "New tab")
     }
 }
 
@@ -313,6 +313,8 @@ enum NavigationInput {
     static func destination(for text: String, engine: SearchEngine, customTemplate: String) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+        // A script address is neither a place to go nor something to search for.
+        guard !Bookmarklet.isScriptText(trimmed) else { return nil }
         if let url = explicitURL(trimmed) { return url }
         return engine.searchURL(for: trimmed, customTemplate: customTemplate)
     }
@@ -329,7 +331,7 @@ enum NavigationInput {
 
     static func explicitURL(_ text: String) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !trimmed.contains(" ") else { return nil }
+        guard !trimmed.isEmpty, !trimmed.contains(" "), !Bookmarklet.isScriptText(trimmed) else { return nil }
         if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
             return URL(string: trimmed)
         }

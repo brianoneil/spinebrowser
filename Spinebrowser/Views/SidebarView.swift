@@ -118,7 +118,7 @@ struct SidebarView: View {
                 .buttonStyle(.plain)
                 .pointerLift()
                 .pointerHelp(tab.displayTitle)
-                .accessibilityLabel(tab.displayTitle)
+                .accessibilityLabel(tab.accessibleName)
                 .tabDragSource(tab)
                 .contextMenu { TabMenu(tab: tab) }
             }
@@ -416,8 +416,8 @@ struct TabRow: View {
                 .buttonStyle(.plain)
                 .padding(.trailing, 7)
                 .transition(.opacity)
-                .pointerHelp("Close tab (⌘W)")
-                .accessibilityLabel("Close \(tab.displayTitle)")
+                .pointerHelp(tab.isBookmarklet ? "Remove bookmarklet" : "Close tab (⌘W)")
+                .accessibilityLabel("\(tab.isBookmarklet ? "Remove" : "Close") \(tab.displayTitle)")
             }
         }
         .onHover { over in
@@ -428,8 +428,9 @@ struct TabRow: View {
         .simultaneousGesture(closeSwipe, including: isRenaming ? .subviews : .all)
         .tabDragSource(tab)
         .contextMenu { TabMenu(tab: tab) }
+        .accessibilityLabel(tab.accessibleName)
         .accessibilityAddTraits(isActive ? .isSelected : [])
-        .accessibilityAction(named: "Close") { store.close(tab.id) }
+        .accessibilityAction(named: tab.isBookmarklet ? "Remove" : "Close") { store.close(tab.id) }
     }
 
     /// Swipe a row left to close it.
@@ -456,6 +457,15 @@ struct TabMenu: View {
     @Environment(BrowserStore.self) private var store
 
     var body: some View {
+        if tab.isBookmarklet {
+            BookmarkletMenu(tab: tab)
+        } else {
+            pageItems
+        }
+    }
+
+    @ViewBuilder
+    private var pageItems: some View {
         switch tab.tier {
         case .today:
             Button("Pin to \(store.activeSpace.name)", systemImage: "pin") { store.setTier(.pinned, for: tab.id) }

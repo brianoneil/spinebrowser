@@ -131,7 +131,7 @@ struct StripView: View {
                 }
                 .buttonStyle(.plain)
                 .pointerLift()
-                .accessibilityLabel(tab.displayTitle)
+                .accessibilityLabel(tab.accessibleName)
                 .tabDragSource(tab)
                 .contextMenu { TabMenu(tab: tab) }
             }
@@ -231,12 +231,12 @@ private struct SpineItem: View {
                 .buttonStyle(.plain)
                 .pointerLift()
                 .padding(.bottom, 4)
-                .accessibilityLabel("Close \(tab.displayTitle)")
+                .accessibilityLabel("\(tab.isBookmarklet ? "Remove" : "Close") \(tab.displayTitle)")
             }
         }
         .tabDragSource(tab)
         .contextMenu { TabMenu(tab: tab) }
-        .accessibilityLabel(tab.displayTitle)
+        .accessibilityLabel(tab.accessibleName)
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }
@@ -285,7 +285,7 @@ private struct RailItem: View {
         .pointerLift()
         .tabDragSource(tab)
         .contextMenu { TabMenu(tab: tab) }
-        .accessibilityLabel(tab.displayTitle)
+        .accessibilityLabel(tab.accessibleName)
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }

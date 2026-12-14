@@ -7,6 +7,8 @@ struct FaviconView: View {
     var tileHex: UInt32?
     var glyph: String?
     var size: CGFloat = 20
+    /// A bookmarklet wears a script tile and pulses when it runs.
+    var bookmarkletID: UUID?
 
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
@@ -16,6 +18,7 @@ struct FaviconView: View {
         title = tab.displayTitle
         tileHex = tab.tileHex
         glyph = tab.glyph
+        bookmarkletID = tab.isBookmarklet ? tab.id : nil
         self.size = size
     }
 
@@ -54,7 +57,9 @@ struct FaviconView: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
         Group {
-            if let image = store.favicons.image(for: host) {
+            if bookmarkletID != nil {
+                BookmarkletGlyph(size: size)
+            } else if let image = store.favicons.image(for: host) {
                 Image(platformImage: image)
                     .resizable()
                     .interpolation(.high)
@@ -82,6 +87,7 @@ struct FaviconView: View {
         }
         .frame(width: size, height: size)
         .clipShape(shape)
+        .bookmarkletPulse(isBookmarklet: bookmarkletID != nil, runs: bookmarkletID.flatMap { store.bookmarkletRuns[$0] } ?? 0, size: size)
         .accessibilityHidden(true)
     }
 }
