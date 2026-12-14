@@ -136,6 +136,12 @@ Arc's Cmd-T, reimagined for touch:
 - **Ranking.** After the top hit, open tabs lead, so you switch instead of duplicating. A command whose name contains what you typed as one run ("set" → Settings) outranks tabs that only match letter by letter, and it outranks the web-search fallback. History matches follow, the sites you visit most first; they need what you typed as one run, since letters scattered through a long history match everything. Return runs the top result.
 - **Visits count when you go somewhere.** A link, back or forward, or an address you typed counts as a visit. A tab reloading its page at launch doesn't. Each page keeps its visit count, first and last visit, and its last ten visit times, and recent visits weigh more, so a site you open daily beats one you opened fifty times last year. One visit isn't a habit: Frequent needs two. The search engine never counts as Frequent.
 - **Clipboard.** iOS can tell whether the clipboard holds a link without reading it, so the row shows with no alert. Tapping it reads the link, and iOS may ask once to allow pasting.
+- **You choose the engine.** Settings has one row for it, **Search with**. The default is DuckDuckGo, so nothing changes until you pick another.
+- **Typing a search goes to that engine.** Whatever isn't an address becomes a search, and the **Search “…”** row opens the same results.
+- **Custom takes an address with `%s`.** Spine puts what you typed where `%s` is. The address has to be http or https. Empty, missing `%s` or not an address: Spine searches with DuckDuckGo until it works, and the footnote under the field says so.
+- **Queries are encoded as you'd expect.** A space is `%20`, `+` is `%2B` and `&` is `%26`, so "c++ & rust" reaches the engine as one question.
+- **The engine never completes and never counts as Frequent.** Every search would otherwise make it your top site. This holds for whichever engine is chosen, and for a custom address it holds for that address's host. Switching engines frees the old one: a visit to duckduckgo.com counts as any site would. On Google, google.com stays out of Frequent and completion for the same reason (docs.google.com and mail.google.com are other sites, and count).
+- **Local to the device.** The engine doesn't sync. Saved settings from an older build load with DuckDuckGo, and an engine a newer build adds reads as DuckDuckGo here.
 - Design: Paper page **Modes v2**, boards 05 (Glance & command bar) and 14 (history & completion: the empty bar, then typing "nyt").
 
 ### 4.6 Glance (P1)
@@ -189,7 +195,7 @@ Reader sets the article in New York on its own paper, and it takes the shape of 
 
 The habits you set once. Settings take the inner display: the Spine and the page step aside, and the system column keeps one control, Back, in the same spot as the browser's Back. Open it from the command bar (type "set", or pick **Settings**).
 
-**Layout.** On the open display the sheet is a two-page spread whose gutter is the crease. Each column is measured from the `.division` reserved region (left column ends 38pt before it, right column starts 26pt after it), so the spread holds unchanged when the Duo bends into a book. Left page: title, Tabs, Privacy, Pro. Right page: Appearance, About and a colophon. The left page runs taller than the open display, so the sheet scrolls; at rest Pro's label and first row show above the fold. Where there's no room for a spread (the cover, open upright) the same sections stack in one scrolling column. Settings stay open through fold and unfold.
+**Layout.** On the open display the sheet is a two-page spread whose gutter is the crease. Each column is measured from the `.division` reserved region (left column ends 38pt before it, right column starts 26pt after it), so the spread holds unchanged when the Duo bends into a book. Left page: title, Tabs, Privacy, Pro. Right page: Appearance, Search, Links, Extensions, About and a colophon. The left page runs taller than the open display, so the sheet scrolls; at rest Pro's label and first row show above the fold. Where there's no room for a spread (the cover, open upright) the same sections stack in one scrolling column. Settings stay open through fold and unfold.
 
 | Section | Control | Default | What it does |
 |---|---|---|---|
@@ -197,6 +203,9 @@ The habits you set once. Settings take the inner display: the Spine and the page
 | Tabs | **Unload idle tabs** | On | Off keeps every tab's web view in memory. |
 | Appearance | **Theme** Match system · Day · Night | Match system | Day and Night override the system appearance for the whole app, web content included. |
 | Appearance | **True black at night** (Pro) | Off | At night the desk goes #000. Disabled while the theme is Day. Free, the row wears a Pro mark and the switch opens the paywall; a purchase made there turns it on. If Pro lapses, the desk returns to its night tone and the setting stays saved. |
+| Search | **Search with** DuckDuckGo · Google · Bing · Kagi · Ecosia · Perplexity · Custom | DuckDuckGo | Picks the engine for anything typed in the command bar that isn't an address. The row is a menu, since seven choices don't fit a segmented control. Custom opens a field for your own address, with a footnote: "%s stands for what you type." Until the address works, the footnote says so and Spine searches with DuckDuckGo. |
+| Links | **Link contains** · Space menu · **Add** | No rules | Adds a rule: links from other apps whose host and path contain the text open in that Space. Empty, it says what a rule does, with an example. |
+| Links | **Remove** on a rule | — | Takes the rule out. Links it caught open in the Space you're in again. |
 | Privacy | **Block trackers and ads** | On | Adds or removes the bundled rule list on every web view and reloads the pages on screen. The footnote quotes how many domains the list blocks, counted from the bundled file. |
 | Privacy | **Clear browsing data…** | — | Madder, behind a confirmation. Clears what §4.8 lists, then says so in place: "Cleared. Sites will ask you to sign in again." |
 | Pro | **Get Spine Pro…** · **Restore purchases** | — | Shown to free customers. Get Spine Pro opens the RevenueCat paywall, and its footnote quotes the store's own prices. Restore brings back a purchase made with the same Apple Account and says so in place when it finds none. |
@@ -280,6 +289,53 @@ Pinned can hold folders, and folders can hold folders. Arc has them, and a Space
 - **Night.** The card is the raised surface with a hairline edge and no shadow.
 - **Sync.** Folders stay on the device for now. The tabs in them sync as Pinned tabs, so another device lists them flat.
 - Design: Paper page **Folders in the Spine** (the four ways a folder could open, and the four ways to tie the card to its folder).
+
+### 4.15 Tab names
+
+A tab can carry a name of your own, and it sticks. The page can retitle itself all it likes; your name stays. Arc has this, and twenty of the tabs in a typical Arc import wear one.
+
+- **Rename.** Long-press a tab: **Rename**. The title becomes a field in place, the way a folder's name does. The whole title is selected, so typing replaces it. Return or tapping away keeps it; Escape puts things back.
+- **A name left empty hands the title back.** Clear the field and the page's own title shows again. A tab with a name of its own also offers **Use the page’s title** on its menu.
+- **Saying nothing changes nothing.** Return on a title you didn't touch doesn't pin the page's title as a name. The tab keeps following the page.
+- **Pinned and Today, not Essentials.** Essentials show as icons alone, so there's no title to type into. A tab with no address has nothing to name yet. Neither offers Rename.
+- **In a folder's card** the row is the field, the same as in the Sidebar. Folders closed above the tab open first, so its row is there to type in.
+- **From Spines and the Rail** there's nowhere to type. Rename slides the Sidebar over the page with the row ready, folders opened down to it. If the tab's folder card is out, the card's row is the field and the Sidebar stays put.
+- **Command bar.** **Rename tab** names the tab on screen, when it can be named.
+- **Naming ends when you leave it.** Picking another tab, switching Space, or putting the Sidebar or the card away keeps what was typed. Closing the tab, or the tab going to the archive, drops it.
+- **The name goes everywhere the title does.** Rows, spines, the Rail's tooltips, VoiceOver labels, the command bar's search and its results, the Pair, Reader's header. A closed or shelved tab goes to the archive under its name.
+- **History keeps the page's title.** The history is a record of the web, not of how you filed it.
+- **Sync.** The name syncs with the tab, later edit wins: see [sync.md](sync.md).
+
+### 4.16 Bookmarklets
+
+A bookmarklet is a script you keep in the Spine and run on the page in front. Arc has them, and the one you pinned there (it checks a response header and shows an alert) comes over with the import.
+
+- **A kept tab whose address is a `javascript:` link is a bookmarklet.** It lives in Essentials, Pinned or a folder, like any kept tab. It never lives in Today: there's no page for it to be.
+- **Tap it and the script runs on the page in the focused window.** It runs in the page's own world, as if you'd typed it in the address bar, so it sees what the page sees. With a Pair, it runs in the window you last touched. With no page on screen (a blank new tab) nothing runs.
+- **It never opens.** The windows, the Spine and the Sidebar stay as they were. A folder's card goes back, as after any pick. It never counts as a visit, never takes a window, never becomes the tab that steps in when you close one, and never joins a Pair.
+- **A small sign that it ran.** Its icon swells and flushes with the accent for a beat, and on iOS you feel a light tap. Reduce Motion drops the swell and keeps the flush.
+- **The icon is a tile with curly braces.** No site to take an icon from, and no letter to borrow. Until you name it, it's called **Bookmarklet**. VoiceOver reads the name, then "bookmarklet".
+- **Keeping one takes a decision.** Drop a `javascript:` link on Essentials, Pinned or a folder. Or paste one into the command bar: it offers one row, **Keep as a bookmarklet**, which pins it in the current Space.
+- **Typing a script address runs nothing.** Browsers block it because people get tricked into pasting scripts, and Spine does too. The command bar doesn't search for it or go to it. The only thing it offers is to keep it.
+- **Long-press a bookmarklet.** **Run**, **Move to Essentials** or **Move to Pinned**, **Move to folder**, **Move to space**, **Remove bookmarklet**. No Unpin (it can't live in Today, so removing it is the only way out) and no Pair items.
+- **⌘1–⌘8 land on it and run it.** ⌃Tab steps past it: it's not a place you can be.
+- **Alerts show.** A page's own `alert`, `confirm` and `prompt` open as a dialog over the window, which is what a bookmarklet that reports with an alert needs.
+- **Sync.** A bookmarklet is an ordinary kept tab, so it syncs as one. An install from before bookmarklets lists it as a pinned tab with no icon and can't run it.
+- **Archive and ⇧⌘T.** Removing a bookmarklet, or deleting its Space, doesn't put it on the shelf or in the tabs ⇧⌘T can bring back.
+- **Extensions don't see it.** It's not in an extension's tab list.
+
+### 4.17 Link rules
+
+A link you open in another app lands in the Space it belongs to. Arc calls this Air Traffic Control. In Spine it's a short list of rules: "links containing meet.google.com open in Work."
+
+- **A rule is some text and a Space.** The text is looked for, in any case, in the link's host and path. `meet.google.com` catches every Meet link; `github.com/acme` catches one organisation's. The scheme, query and anchor never count. The first rule that fits wins, in the order the list shows.
+- **A matching link opens as a new tab in that Space.** The window moves there and the new tab is the one on screen, with focus, not the tab you last had open in that Space. The page you were on waits where it was. A Pair on screen goes to the Spine, as it does for any new tab.
+- **No rule fits, nothing changes.** The link opens in the Space you're in, as it did before. A blank tab still waiting for an address takes it, unless the rule moves you to another Space: then the blank tab goes and the link gets a tab of its own there.
+- **Only links from outside are routed.** Links you tap inside a page, addresses typed in the command bar and tabs you move by hand stay where you put them.
+- **Rules go with their Space.** Delete a Space, or lose it to another device's sync, and its rules go too. Rules stay on the device that made them: sync doesn't carry them, so a Mac and an iPad can route differently.
+- **Making one in Settings.** The **Links** section lists each rule as "text → 🗂️ Space". Remove a rule with the minus beside it, or touch and hold (right-click on the Mac) for **Remove**. To add one, type what the link contains, pick a Space, and press **Add**. Text a rule already uses is refused, since the first rule would always win. A pasted address loses its `https://`.
+- **Making one from the page you're on.** Open the command bar on any page and pick **Always open example.com links in Work**. It names the site without its `www.` and the Space you're in, and it's offered only while no rule covers that site.
+- **Where Settings shows it.** On the open display Links sits on the right page, after Appearance. Stacked, and in the Mac's settings window, it follows Appearance (on the Mac, the Browser row too). It shows on every device: rules do their work wherever Spine is the default browser.
 
 ### Explicitly out of MVP
 
@@ -413,7 +469,7 @@ Paper file **Spinebrowser** (https://app.paper.design/file/01M7FY98GFMEZV8Y6CCC1
 3. **Boosts** (per-site appearance tweaks — tint, fonts, element zap; no JS injection initially).
 4. **AI assist** (on-device page summaries; opt-in "Browse for Me"-style answers).
 5. **Capture/Easel-lite** (live region capture that links back to source).
-6. **Link routing rules** (Arc Air Traffic Control: domain → space).
+6. **Link routing rules** (Arc Air Traffic Control: domain → space). Built: §4.17.
 7. **macOS** — the native Mac target (§4.13), shipped with the iPad release through universal purchase.
 8. **Import from Arc** — Spaces, Favorites, Pinned folders, names and history. Needs Pinned folders and custom tab names first: see [arc-import.md](arc-import.md).
 
