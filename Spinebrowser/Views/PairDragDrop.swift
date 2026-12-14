@@ -115,6 +115,7 @@ private struct KeepDropTarget: ViewModifier {
 
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isTargeted = false
 
     func body(content: Content) -> some View {
@@ -136,10 +137,24 @@ private struct KeepDropTarget: ViewModifier {
                 }
             }
             .contentShape(Rectangle())
-            .dropDestination(for: URL.self) { urls, _ in
-                store.drop(urls.first, keepingAs: tier)
-                return true
-            } isTargeted: { isTargeted = $0 }
+            // Folders and Pairs only move within Pinned: dropped on it, they go to the foot of its top level.
+            .onDrop(of: SpineDropDelegate.types, delegate: SpineDropDelegate(
+                store: store,
+                takes: { cargo in tier == .pinned || !cargo.onlyMovesInPinned },
+                over: { _ in
+                    isTargeted = true
+                    return true
+                },
+                left: { isTargeted = false },
+                perform: { _, url in
+                    if let cargo = store.drag, cargo.onlyMovesInPinned {
+                        let top = PinnedContainer(spaceID: store.focusedPane.spaceID, folderID: nil)
+                        withAnimation(Motion.spring(reduce: reduceMotion)) { store.drop(nil, at: .pinned(top, before: nil)) }
+                    } else {
+                        store.drop(url, keepingAs: tier)
+                    }
+                }
+            ))
             .animation(.easeOut(duration: 0.15), value: isTargeted)
             .animation(.easeOut(duration: 0.15), value: store.drag)
     }

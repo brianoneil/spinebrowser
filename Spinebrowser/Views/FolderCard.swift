@@ -135,6 +135,7 @@ struct FolderCardLayer: View {
         .onChange(of: store.isPair) { _, _ in store.closeFolderCard() }
         .keyboardTop($keyboardTop)
         .sensoryFeedback(.selection, trigger: store.openFolderID) { _, target in target != nil }
+        .sensoryFeedback(.impact(weight: .light), trigger: store.landings)
     }
 
     /// The slot turns to paper first, then the card pours out of it. From another folder's card,
@@ -420,11 +421,22 @@ private struct FolderCardContent: View {
                 p.accentSoft.opacity(0.5).transition(.opacity)
             }
         }
-        // A drop anywhere on the card that isn't a folder inside it files in the card's own folder.
-        .dropDestination(for: URL.self) { urls, _ in
-            withAnimation(Motion.spring(reduce: reduceMotion)) { store.drop(urls.first, inFolder: folder.id) }
-            return true
-        } isTargeted: { isTargeted = $0 }
+        // A drop anywhere on the card that isn't on a row files in the card's own folder.
+        .onDrop(of: SpineDropDelegate.types, delegate: SpineDropDelegate(
+            store: store,
+            takes: { cargo in
+                guard case .folder(let id) = cargo else { return true }
+                return !store.library.folderTree(under: id).contains(folder.id)
+            },
+            over: { _ in
+                isTargeted = true
+                return true
+            },
+            left: { isTargeted = false },
+            perform: { _, url in
+                withAnimation(Motion.spring(reduce: reduceMotion)) { store.drop(url, inFolder: folder.id) }
+            }
+        ))
         .animation(.easeOut(duration: 0.15), value: isTargeted)
         .focusable()
         .focusEffectDisabled()
@@ -474,23 +486,46 @@ private struct FolderCardContent: View {
     @ViewBuilder
     private func row(_ line: FolderCardLine) -> some View {
         let isLit = highlight == line.id
+        let container = PinnedContainer(spaceID: folder.spaceID, folderID: line.parent)
+        let moves = LineMoves(lineID: line.id, container: container, siblings: siblings(of: line))
+        let spot = LineDropSpot(lineID: line.id, container: container)
+        let gap = FolderCardLine.gap / 2
         switch line.kind {
         case .tab(let tab):
             FolderCardTabRow(tab: tab, binding: binding, isLit: isLit)
                 .onHover { over in light(line.id, over) }
+                .lineMoveActions(moves)
+                .lineDropTarget(spot, gap: gap)
         case .pair(let pair):
             FolderCardPairRow(pair: pair, binding: binding, isLit: isLit)
                 .onHover { over in light(line.id, over) }
+                .lineDragSource(.pair(pair.id), payload: pair.tabIDs.compactMap {
+                    store.tab(id: $0).flatMap(store.currentURL(for:))?.absoluteString
+                }.joined(separator: "\n"))
+                .lineMoveActions(moves)
+                .lineDropTarget(spot, gap: gap)
         case .folder(let inner, let count):
             FolderCardFolderRow(folder: inner, count: count, binding: binding, isLit: isLit)
                 .onHover { over in light(line.id, over) }
+                .lineDragSource(.folder(inner.id), payload: inner.name, isEnabled: store.renamingFolderID != inner.id)
+                .lineMoveActions(moves)
+                .lineDropTarget(LineDropSpot(lineID: inner.id, container: container, kind: .folder(inner)), gap: gap)
         case .empty:
             Text("Empty. Drop a tab here.")
                 .font(Typeface.footnote)
                 .foregroundStyle(p.textSecondary)
                 .padding(.horizontal, SpineMetrics.rowInset)
                 .frame(maxWidth: .infinity, minHeight: FolderCardLine.rowHeight, alignment: .leading)
+                .lineDropTarget(LineDropSpot(lineID: line.parent, container: container, kind: .empty), gap: gap)
         }
+    }
+
+    /// The rows that sit in the same folder as this one, in order.
+    private func siblings(of line: FolderCardLine) -> [UUID] {
+        lines.filter { other in
+            if case .empty = other.kind { return false }
+            return other.parent == line.parent
+        }.map(\.id)
     }
 
     private func light(_ id: UUID, _ over: Bool) {
@@ -648,7 +683,6 @@ private struct FolderCardFolderRow: View {
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isTargeted = false
 
     var body: some View {
         let isRenaming = store.renamingFolderID == folder.id
@@ -691,7 +725,6 @@ private struct FolderCardFolderRow: View {
                 .accessibilityValue("\(TabFolder.countLabel(count)), \(folder.isOpen ? "open" : "closed")")
             }
         }
-        .folderDropTarget(folder.id, radius: 10, isTargeted: $isTargeted)
         .contextMenu { FolderMenu(folder: folder) }
     }
 }

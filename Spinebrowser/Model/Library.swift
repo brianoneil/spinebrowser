@@ -583,6 +583,26 @@ final class Library {
         }
     }
 
+    /// Moves a line of Pinned (a tab, a Pair or a folder) or an Essential to a place. Reorder.swift
+    /// holds the rules it keeps. False when the move isn't allowed or changes nothing.
+    @discardableResult
+    func moveLine(_ lineID: UUID, to place: LinePlace) -> Bool {
+        guard let request = reorder(for: lineID, to: place),
+              let result = request.reorder.moving(request.line, to: place) else { return false }
+        let spaceBefore = Dictionary(tabs.map { ($0.id, $0.spaceID) }, uniquingKeysWith: { a, _ in a })
+        tabs = result.tabs
+        folders = result.folders
+        for tab in tabs {
+            guard let before = spaceBefore[tab.id] ?? nil, let after = tab.spaceID, before != after else { continue }
+            liveWindows.forEach { $0.tabMoved(tab.id, to: after) }
+        }
+        #if DEBUG
+        checkReorder(result.lines)
+        #endif
+        scheduleSave()
+        return true
+    }
+
     /// Deleting a folder keeps what it held: its tabs and folders move up a level, to where it sat.
     func deleteFolder(_ folderID: UUID) {
         guard let folder = folder(id: folderID) else { return }

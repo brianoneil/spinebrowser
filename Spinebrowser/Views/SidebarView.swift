@@ -120,6 +120,8 @@ struct SidebarView: View {
                 .accessibilityLabel(tab.displayTitle)
                 .tabDragSource(tab)
                 .contextMenu { TabMenu(tab: tab) }
+                .lineMoveActions(LineMoves(lineID: tab.id, container: nil, siblings: store.essentials.map(\.id)))
+                .essentialDropTarget(tab.id, gap: gap)
             }
         }
         .keepDropTarget(.essential, radius: 18)
@@ -144,7 +146,12 @@ struct SidebarView: View {
                         }
                     }
                 if entries.isEmpty { PinPlaceholder() }
-                ForEach(entries) { row($0, binding: space.binding) }
+                let container = PinnedContainer(spaceID: space.id, folderID: nil)
+                let siblings = entries.map(\.id)
+                ForEach(entries) { entry in
+                    PinnedLineRow(entry: entry, binding: space.binding, container: container, siblings: siblings)
+                        .transition(.spineRow(shelving: store.isShelving(entry), reduceMotion: reduceMotion))
+                }
             }
             .keepDropTarget(.pinned, radius: 12)
         }
@@ -181,7 +188,9 @@ struct SidebarView: View {
             switch entry {
             case .tab(let tab): TabRow(tab: tab, binding: binding)
             case .pair(let pair): PairRow(pair: pair, binding: binding)
-            case .folder(let folder): FolderRow(folder: folder, binding: binding)
+            case .folder(let folder):
+                FolderRow(folder: folder, binding: binding,
+                          container: PinnedContainer(spaceID: folder.spaceID, folderID: nil), siblings: [])
             }
         }
         .transition(.spineRow(shelving: store.isShelving(entry), reduceMotion: reduceMotion))
@@ -454,6 +463,8 @@ struct TabMenu: View {
                 store.setTier(.pinned, for: tab.id)
             }
         }
+
+        if tab.tier != .today { MoveLineButtons(lineID: tab.id) }
 
         if tab.tier != .essential {
             TabFolderMenu(tab: tab)
