@@ -1155,10 +1155,11 @@ final class Library {
 // MARK: - Sync
 
 extension Library {
-    /// Takes what sync merged: Spaces, Essentials, Pinned and history as every device now has them.
-    /// Today tabs are this device's own and stay, unless their Space went.
-    func adoptSynced(spaces synced: [SyncedSpace], tabs syncedTabs: [SyncedTab], visits: [SyncedVisit], change: SyncChange) {
-        followRemaps(spaces: change.remappedSpaces, tabs: change.remappedTabs)
+    /// Takes what sync merged: Spaces, Pinned folders, Essentials, Pinned and history as every device
+    /// now has them. Today tabs are this device's own and stay, unless their Space went.
+    func adoptSynced(spaces synced: [SyncedSpace], folders syncedFolders: [SyncedFolder], tabs syncedTabs: [SyncedTab],
+                     visits: [SyncedVisit], change: SyncChange) {
+        followRemaps(spaces: change.remappedSpaces, tabs: change.remappedTabs, folders: change.remappedFolders)
 
         // A Space list can't go empty; a device always keeps one.
         if !synced.isEmpty {
@@ -1178,6 +1179,9 @@ extension Library {
             tab.spaceID = synced.tier == .essential ? nil : synced.spaceID
             // The page's own title, once it has loaded here, beats the one it was kept with.
             if tab.title.isEmpty { tab.title = synced.title }
+            // A name of the person's own travels with the tab, and so does clearing it.
+            tab.customTitle = synced.customTitle
+            tab.folderID = synced.tier == .pinned ? synced.folderID : nil
             tab.tileHex = synced.tileHex ?? tab.tileHex
             tab.glyph = synced.glyph ?? tab.glyph
             return tab
@@ -1205,8 +1209,16 @@ extension Library {
             tabs.filter { $0.tier == .today && $0.spaceID.map { !spaceIDs.contains($0) } == true }.forEach(shelve)
         }
 
-        // Folders stay on this device for now. One whose Space or tabs went elsewhere settles here.
-        tidyFolders()
+        // Folders as every device has them; open or shut in the Sidebar stays this device's habit.
+        // Sync settles deletes and loops. A tab or folder can still point at a folder or tab that
+        // comes in a later batch, so references aren't cleared here: the Spine reads around one
+        // that doesn't stand, listing the tab at the top and the folder after the tabs.
+        let wasOpen = Set(folders.filter(\.isOpen).map(\.id))
+        let nextFolders = syncedFolders.map {
+            TabFolder(id: $0.id, name: $0.name.isEmpty ? TabFolder.untitled : $0.name, spaceID: $0.spaceID,
+                      parentID: $0.parentID, beforeTabID: $0.beforeTabID, isOpen: wasOpen.contains($0.id))
+        }
+        if nextFolders != folders { folders = nextFolders }
         // Rules stay here, but one whose Space went elsewhere goes with it.
         tidyLinkRules()
 
@@ -1222,12 +1234,13 @@ extension Library {
         scheduleSave()
     }
 
-    /// Sync matched Spaces and tabs this device made before it first synced to ones already in
-    /// iCloud. Everything that pointed at the old ids points at the new ones.
-    private func followRemaps(spaces spaceMap: [UUID: UUID], tabs tabMap: [UUID: UUID]) {
-        guard !spaceMap.isEmpty || !tabMap.isEmpty else { return }
+    /// Sync matched Spaces, folders and tabs this device made before it first synced to ones already
+    /// in iCloud. Everything that pointed at the old ids points at the new ones.
+    private func followRemaps(spaces spaceMap: [UUID: UUID], tabs tabMap: [UUID: UUID], folders folderMap: [UUID: UUID]) {
+        guard !spaceMap.isEmpty || !tabMap.isEmpty || !folderMap.isEmpty else { return }
         for i in tabs.indices {
             if let spaceID = tabs[i].spaceID, let to = spaceMap[spaceID] { tabs[i].spaceID = to }
+            if let folderID = tabs[i].folderID, let to = folderMap[folderID] { tabs[i].folderID = to }
         }
         for i in archive.indices {
             if let spaceID = archive[i].spaceID, let to = spaceMap[spaceID] { archive[i].spaceID = to }
@@ -1235,7 +1248,13 @@ extension Library {
         for i in folders.indices {
             if let to = spaceMap[folders[i].spaceID] { folders[i].spaceID = to }
             if let anchor = folders[i].beforeTabID, let to = tabMap[anchor] { folders[i].beforeTabID = to }
+            if let parentID = folders[i].parentID, let to = folderMap[parentID] { folders[i].parentID = to }
         }
+        // A matched folder takes over its twin's id, open or shut as it was here.
+        for (old, new) in folderMap where folder(id: new) == nil {
+            if let i = folders.firstIndex(where: { $0.id == old }) { folders[i].id = new }
+        }
+        folders.removeAll { folderMap[$0.id] != nil }
         for i in linkRules.indices {
             if let to = spaceMap[linkRules[i].spaceID] { linkRules[i].spaceID = to }
         }
@@ -1255,7 +1274,7 @@ extension Library {
             return pair
         }
         pairs = validPairs(pairs)
-        liveWindows.forEach { $0.remap(spaces: spaceMap, tabs: tabMap) }
+        liveWindows.forEach { $0.remap(spaces: spaceMap, tabs: tabMap, folders: folderMap) }
         savedWindows = savedWindows.mapValues { $0.remapped(spaces: spaceMap, tabs: tabMap) }
         unclaimedWindow = unclaimedWindow?.remapped(spaces: spaceMap, tabs: tabMap)
     }

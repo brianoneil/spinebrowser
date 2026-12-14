@@ -8,7 +8,7 @@ import AppKit
 import UIKit
 #endif
 
-/// Pro sync: Spaces, Essentials, Pinned and history merge across every install signed in to the
+/// Pro sync: Spaces, Essentials, Pinned, its folders and history merge across every install signed in to the
 /// same Apple Account, and each install shows the tabs the others have open. The data lives in the
 /// customer's private iCloud database, payloads end-to-end encrypted. No server of ours sees it.
 @MainActor
@@ -119,8 +119,19 @@ final class SyncService {
                 // A kept tab's title is set when it's kept. Pages retitle themselves all day
                 // ("Inbox (3)"), and every device doing so would never stop syncing.
                 id: tab.id, url: url, title: titles[tab.id] ?? tab.title, tier: tier,
-                spaceID: tier == .essential ? nil : tab.spaceID, order: index, tileHex: tab.tileHex, glyph: tab.glyph
+                spaceID: tier == .essential ? nil : tab.spaceID, order: index, tileHex: tab.tileHex, glyph: tab.glyph,
+                folderID: tier == .pinned ? tab.folderID : nil, customTitle: tab.customTitle
             )
+        }
+        // Folders that share a Space, parent and anchor keep the order they have here. Whether
+        // one is open is this device's own habit.
+        var folderOrder: [String: Int] = [:]
+        let folders: [SyncedFolder] = library.folders.map { folder in
+            let group = [folder.spaceID, folder.parentID, folder.beforeTabID].map { $0?.uuidString ?? "" }.joined(separator: " ")
+            let index = folderOrder[group, default: 0]
+            folderOrder[group] = index + 1
+            return SyncedFolder(id: folder.id, name: folder.name, spaceID: folder.spaceID, parentID: folder.parentID,
+                                beforeTabID: folder.beforeTabID, order: index)
         }
         let open = library.tabs.compactMap { tab -> RemoteTab? in
             guard tab.tier == .today, let url = library.currentURL(for: tab), History.key(for: url) != nil else { return nil }
@@ -131,6 +142,7 @@ final class SyncService {
             spaces: library.spaces.enumerated().map { index, space in
                 SyncedSpace(id: space.id, name: space.name, emoji: space.emoji, binding: space.binding.rawValue, order: index)
             },
+            folders: folders,
             tabs: tabs,
             visits: library.history.visits.map {
                 SyncedVisit(url: $0.url, title: $0.title, spaceID: $0.spaceID, visitCount: $0.visitCount,
@@ -144,11 +156,13 @@ final class SyncService {
 
     private func remoteChanged(_ change: SyncChange) {
         Self.log.info("""
-            merged: \(self.coordinator.spaces.count) spaces, \(self.coordinator.tabs.count) kept tabs, \
-            \(self.coordinator.visits.count) visits, \(self.coordinator.otherDevices.count) other devices, \
-            remapped \(change.remappedSpaces.count) spaces and \(change.remappedTabs.count) tabs
+            merged: \(self.coordinator.spaces.count) spaces, \(self.coordinator.folders.count) folders, \
+            \(self.coordinator.tabs.count) kept tabs, \(self.coordinator.visits.count) visits, \
+            \(self.coordinator.otherDevices.count) other devices, remapped \(change.remappedSpaces.count) spaces, \
+            \(change.remappedFolders.count) folders and \(change.remappedTabs.count) tabs
             """)
-        library.adoptSynced(spaces: coordinator.spaces, tabs: coordinator.tabs, visits: coordinator.visits, change: change)
+        library.adoptSynced(spaces: coordinator.spaces, folders: coordinator.folders, tabs: coordinator.tabs,
+                            visits: coordinator.visits, change: change)
         refreshDevices()
     }
 

@@ -3,7 +3,7 @@ import Foundation
 
 /// How a synced value sits in a CloudKit record. The value travels as one JSON payload in an
 /// encrypted field, so history and tabs are end-to-end encrypted and the schema never grows
-/// with the model: four record types, three fields each.
+/// with the model: five record types, three fields each.
 public enum CloudKitRecordCoding {
     public static let zoneName = "Spine"
     public static let payloadKey = "payload"
