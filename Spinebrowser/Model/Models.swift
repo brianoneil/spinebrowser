@@ -43,6 +43,9 @@ struct Space: Identifiable, Codable, Equatable {
     var name: String
     var emoji: String
     var binding: SpaceBinding
+    /// The profile whose cookies and site data this space's tabs use. Nil is Main, WebKit's default
+    /// store. Stays on this device: sync leaves it out.
+    var profileID: UUID?
 }
 
 /// A folder in a Space's Pinned. Folders nest, and a tab points at the folder it's filed in.

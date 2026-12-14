@@ -56,6 +56,7 @@ extension DebugFlags {
     /// - SPINE_STAGE="wait:1;card:Treks;wait:1;select:Basecamp Dolomites": steps, run in order.
     ///   card, close, fold, select, file (tab>folder), unfile, new, rename, delete, spine, wait,
     ///   settings, bar, rename-tab, name-tab (tab>name), bookmarklet, incoming, rule (text>Space).
+    ///   profiles (see ProfileProbe; profiles:leave and profiles:check test a quit mid-removal).
     @MainActor
     static func stage(_ store: BrowserStore) async {
         if let state = value("SPINE_SPINE").flatMap(SpineState.init(rawValue:)) { store.setSpine(state) }
@@ -102,6 +103,7 @@ extension DebugFlags {
                 if parts.count == 2, let space = store.spaces.first(where: { $0.name == parts[1] }) {
                     store.library.addLinkRule(match: parts[0], spaceID: space.id)
                 }
+            case "profiles": await ProfileProbe.run(store, mode: argument)
             default: break
             }
         }
