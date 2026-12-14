@@ -57,12 +57,17 @@ enum ArcImporter {
 
         for change in result.changes {
             switch change {
-            case .makeSpace(let id, let name, let emoji, _, _, let arcID):
-                // PROFILES: `profile` names the Arc profile this Space belongs to. Spine has one profile for
-                // now; once Profiles ship, the coordinator passes it on here.
+            case .makeSpace(let id, let name, let emoji, _, let profile, let arcID):
                 let binding = bindings[arcID] ?? .graphite
                 if let space = library.addSpace(name: name, emoji: emoji ?? "✳️", binding: binding) {
                     ids[id] = space.id
+                    // A Space on one of Arc's other profiles gets a profile here too, so its
+                    // sign-ins stay apart as they did. Arc's default profile is Main.
+                    if profile != defaultProfileDirectory {
+                        let label = plan.profiles.first { $0.directory == profile }?.name ?? profile
+                        let match = library.profiles.first { $0.name.caseInsensitiveCompare(label) == .orderedSame }
+                        library.setProfile((match ?? library.addProfile(name: label)).id, forSpace: space.id)
+                    }
                 }
             case .joinSpace(let id, let emoji, let arcID):
                 library.updateSpace(id) { space in

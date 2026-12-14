@@ -23,7 +23,7 @@ One sheet brings an Arc browser over: Spaces, Favorites, Pinned tabs and folders
 - **Archive.** Each archived tab keeps its date and goes back to the Space its Arc Space became.
 - **Link rules** come in when they name a Space that's coming in. Arc's "most recent Space" rule is what Spine does already, so it's dropped.
 - **Running it twice is safe.** ArcImport.json, beside the rest of Spine's state, remembers what each Arc Space, folder, tab, archived tab and rule became. A second run adds only what's new in Arc. Something you deleted or moved after an import never comes back, and a Space you deleted stays out of the list.
-- **Profiles.** Each Space's Arc profile is carried along for when Spine has profiles. For now every Space lands in the one profile Spine has.
+- **Profiles.** A new Space that was on one of Arc's other profiles gets a Spine profile of the same name, made if it isn't there, so its sign-ins stay apart here as they did. Arc's default profile is Main. Sign-ins themselves don't come over.
 - Design: Paper page **Coming from Arc**, board "Import — Bring in from Arc".
 
 **Now out of date in docs/arc-import.md**
