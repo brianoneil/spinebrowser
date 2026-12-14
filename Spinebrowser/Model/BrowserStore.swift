@@ -69,6 +69,8 @@ final class BrowserStore {
     /// The space being named and bound, if its sheet is up.
     var editingSpaceID: UUID?
     var isSettingsOpen = false
+    /// The sheet that brings in Spaces, tabs and history from Arc.
+    var isImportOpen = false
     /// The Mac's find bar, and what's in it.
     var isFindOpen = false
     var findText = ""

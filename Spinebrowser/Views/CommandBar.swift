@@ -276,6 +276,7 @@ struct CommandResult: Identifiable {
         case archiveToday
         case showArchive
         case showSettings
+        case importFromArc
         case findExtensions
         case newTab
         case spine(SpineState)
@@ -299,6 +300,8 @@ struct CommandResult: Identifiable {
     var isDestination = false
     /// What VoiceOver reads when the title alone doesn't say what the row does.
     var spokenTitle: String?
+    /// Other words the command answers to, matched like its title.
+    var keywords: String?
 
     var isArchive: Bool {
         if case .archived = kind { return true }
@@ -674,7 +677,7 @@ enum CommandModel {
             results += commands.prefix(4)
         } else {
             let matched = commands
-                .compactMap { command in score(query, command.title).map { ($0, command) } }
+                .compactMap { command in score(query, command.title + (command.keywords.map { " " + $0 } ?? "")).map { ($0, command) } }
                 .sorted { $0.0 > $1.0 }
                 .prefix(3)
             // A command named by what you typed beats searching the web for it.
@@ -738,6 +741,10 @@ enum CommandModel {
         commands.append(CommandResult(id: "archive", kind: .showArchive, title: "Show the archive", symbol: "clock"))
         commands.append(CommandResult(id: "settings", kind: .showSettings, title: "Settings", symbol: "slider.horizontal.3"))
         commands.append(CommandResult(
+            id: "import-arc", kind: .importFromArc, title: "Bring in from Arc", subtitle: "Spaces, tabs and history",
+            symbol: "square.and.arrow.down", keywords: "import"
+        ))
+        commands.append(CommandResult(
             id: "extensions", kind: .findExtensions, title: "Find extensions", subtitle: "Chrome Web Store",
             symbol: "puzzlepiece.extension"
         ))
@@ -800,6 +807,7 @@ enum CommandModel {
         case .archiveToday: store.archiveAllToday()
         case .showArchive: store.isArchiveOpen = true
         case .showSettings: store.isSettingsOpen = true
+        case .importFromArc: store.isImportOpen = true
         case .findExtensions: store.newTab(url: ChromeWebStore.home)
         case .newTab: store.newTab()
         case .spine(let state): store.setSpine(state)

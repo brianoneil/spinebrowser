@@ -55,8 +55,10 @@ extension DebugFlags {
     /// - SPINE_OPEN_FOLDER=Treks: that folder's card from the strip, or the folder in place in the Sidebar.
     /// - SPINE_STAGE="wait:1;card:Treks;wait:1;select:Basecamp Dolomites": steps, run in order.
     ///   card, close, fold, select, file (tab>folder), unfile, new, rename, delete, spine, wait,
-    ///   settings, bar, rename-tab, name-tab (tab>name), bookmarklet, incoming, rule (text>Space).
-    ///   profiles (see ProfileProbe; profiles:leave and profiles:check test a quit mid-removal).
+    ///   settings, bar, rename-tab, name-tab (tab>name), bookmarklet, incoming, rule (text>Space),
+    ///   profiles (see ProfileProbe; profiles:leave and profiles:check test a quit mid-removal),
+    ///   import (an Arc folder, brought in with the preview's starting choices),
+    ///   import-sheet (start, found or done>an Arc folder: the import sheet on that moment).
     @MainActor
     static func stage(_ store: BrowserStore) async {
         if let state = value("SPINE_SPINE").flatMap(SpineState.init(rawValue:)) { store.setSpine(state) }
@@ -104,6 +106,11 @@ extension DebugFlags {
                     store.library.addLinkRule(match: parts[0], spaceID: space.id)
                 }
             case "profiles": await ProfileProbe.run(store, mode: argument)
+            case "import": await ArcImportDebug.run(folder: ArcImportDebug.folder(argument), store: store)
+            case "import-sheet":
+                let parts = argument.split(separator: ">", maxSplits: 1).map(String.init)
+                ArcImportDebug.pending = (parts[0], ArcImportDebug.folder(parts.count > 1 ? parts[1] : "arc-import-test"))
+                store.isImportOpen = true
             default: break
             }
         }

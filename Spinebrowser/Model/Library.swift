@@ -559,6 +559,29 @@ final class Library {
         return tab.id
     }
 
+    /// A tab brought in from another browser, kept even when the tier already holds its address:
+    /// the import decides what counts as a duplicate. It takes its name and the page's last title.
+    @discardableResult
+    func keepImported(_ url: URL, as tier: TabTier, spaceID: UUID, title: String, customTitle: String?) -> UUID? {
+        guard tier != .today else { return nil }
+        if Bookmarklet.isScript(url) {
+            guard Bookmarklet.script(from: url) != nil else { return nil }
+        } else {
+            guard ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil else { return nil }
+        }
+        var tab = BrowserTab(url: url, title: title, tier: .today, spaceID: spaceID)
+        let name = customTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+        tab.customTitle = (name?.isEmpty ?? true) ? nil : name
+        tabs.append(tab)
+        setTier(tier, for: tab.id, spaceID: spaceID)
+        if !tab.isBookmarklet, let host = url.host() {
+            let root = URL(string: "https://\(host)")
+            let candidates = ["/apple-touch-icon.png", "/favicon.ico"].compactMap { URL(string: $0, relativeTo: root)?.absoluteURL }
+            favicons.fetch(pageHost: host, aliases: [], candidates: candidates)
+        }
+        return tab.id
+    }
+
     // MARK: Link rules
 
     /// A new rule at the end of the list. Nil for empty text, a Space that isn't there, or text a rule
@@ -913,6 +936,13 @@ final class Library {
         recentlyClosed.popLast()
     }
 
+    /// Shelves tabs brought in from another browser's archive, each at its own date, newest first.
+    func takeInArchive(_ items: [ArchivedTab]) {
+        guard !items.isEmpty else { return }
+        archive = (archive + items).sorted { $0.archivedAt > $1.archivedAt }
+        scheduleSave()
+    }
+
     /// Takes an item off the shelf. The window restoring it opens it as a tab.
     func takeFromArchive(_ archivedID: UUID) -> ArchivedTab? {
         guard let i = archive.firstIndex(where: { $0.id == archivedID }) else { return nil }
@@ -1141,6 +1171,13 @@ final class Library {
         historySaveTask?.cancel()
         HistoryPersistence.save(history)
         sync.localChanged()
+    }
+
+    /// Pages brought in from another browser's history. History keeps the most recent up to its cap.
+    func takeInHistory(_ visits: [Visit]) {
+        guard !visits.isEmpty else { return }
+        history.takeIn(visits)
+        scheduleHistorySave()
     }
 
     private func scheduleHistorySave() {

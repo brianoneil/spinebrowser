@@ -15,11 +15,14 @@ public enum ArcImport {
     /// Arc's folder in the real home folder, even from inside the app sandbox, where
     /// `NSHomeDirectory()` points at the container. Reading it still needs the person's grant.
     public static var defaultFolder: URL {
-        var home = FileManager.default.homeDirectoryForCurrentUser
         #if os(macOS)
+        var home = FileManager.default.homeDirectoryForCurrentUser
         if let entry = getpwuid(getuid()), let dir = entry.pointee.pw_dir {
             home = URL(fileURLWithPath: String(cString: dir), isDirectory: true)
         }
+        #else
+        // iOS has no Arc folder to reach; this keeps the property defined.
+        let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
         #endif
         return home.appendingPathComponent(folderPathInHome, isDirectory: true)
     }

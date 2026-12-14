@@ -44,7 +44,7 @@ struct History {
     private(set) var visits: [Visit] = []
 
     static let recentCap = 10
-    private static let entryCap = 3_000
+    static let entryCap = 3_000
     /// A second address inside this window, in the same tab, is a redirect, not a new visit.
     private static let redirectWindow: TimeInterval = 3
 
@@ -104,6 +104,18 @@ struct History {
     /// Takes the merged history from sync. Oldest visit first, as `record` keeps them.
     mutating func replace(with visits: [Visit]) {
         self.visits = Array(visits.suffix(Self.entryCap))
+    }
+
+    /// Adds pages from an import, oldest visit first as `record` keeps them, and drops the
+    /// oldest past the cap. A page the Space already has keeps its own entry.
+    mutating func takeIn(_ imported: [Visit]) {
+        let had = Set(visits.map(\.id))
+        let fresh = imported.filter { !had.contains($0.id) }
+        guard !fresh.isEmpty else { return }
+        let merged = (visits + fresh).enumerated().sorted { a, b in
+            a.element.lastVisitedAt == b.element.lastVisitedAt ? a.offset < b.offset : a.element.lastVisitedAt < b.element.lastVisitedAt
+        }.map(\.element)
+        visits = Array(merged.suffix(Self.entryCap))
     }
 
     mutating func removeAll() {

@@ -34,6 +34,11 @@ struct SettingsView: View {
         }
         .frame(width: 640, height: 680)
         .background(p.desk)
+        .sheet(isPresented: Bindable(store).isImportOpen) {
+            ImportSheet()
+                .environment(store)
+                .environment(\.palette, p)
+        }
         #else
         GeometryReader { safe in
             SettingsSheet(insets: safe.safeAreaInsets)
@@ -158,6 +163,7 @@ private struct SettingsSpread: View {
                 AppearanceSection().alignmentGuide(.firstSection) { $0[.top] }
                 SearchSection()
                 LinksSection()
+                ImportSection()
                 ExtensionsSection()
                 AboutSection()
                 Colophon()
@@ -178,6 +184,7 @@ private struct SettingsStack: View {
             DefaultBrowserSection()
             #endif
             LinksSection()
+            ImportSection()
             PrivacySection()
             ExtensionsSection()
             ProSection()
@@ -549,6 +556,22 @@ private struct LinksSection: View {
     }
 }
 
+/// Bringing in Spaces, tabs and history from Arc.
+private struct ImportSection: View {
+    @Environment(BrowserStore.self) private var store
+
+    var body: some View {
+        SettingsSection(title: "Coming from Arc") {
+            ActionRow(
+                title: "Bring in from Arc…",
+                detail: "Your Spaces, Favorites, Pinned tabs and folders, tab names and history. Nothing in Arc changes."
+            ) {
+                store.isImportOpen = true
+            }
+        }
+    }
+}
+
 private struct ExtensionsSection: View {
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
@@ -771,7 +794,7 @@ private struct Colophon: View {
 
 // MARK: - Rows
 
-private struct SettingsSection<Content: View>: View {
+struct SettingsSection<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
 
@@ -789,7 +812,7 @@ private struct SettingsSection<Content: View>: View {
     }
 }
 
-private struct Hairline: View {
+struct Hairline: View {
     @Environment(\.palette) private var p
 
     var body: some View {
@@ -798,7 +821,7 @@ private struct Hairline: View {
 }
 
 /// A row sits on the paper: 14pt above and below, a hairline under it.
-private struct RowChrome: ViewModifier {
+struct RowChrome: ViewModifier {
     var padding: CGFloat = 14
 
     func body(content: Content) -> some View {

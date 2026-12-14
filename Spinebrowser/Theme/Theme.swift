@@ -96,6 +96,9 @@ enum SpaceBinding: String, Codable, CaseIterable, Identifiable {
     func ink(_ p: Palette) -> Color { Color(hex: tones(p).ink) }
     /// Secondary text on cloth uses the binding's own ink, never gray.
     func secondary(_ p: Palette) -> Color { Color(hex: tones(p).sec) }
+
+    /// The day ink as a hex value, for matching a colour from elsewhere to the nearest cloth.
+    var dayInkHex: UInt32 { day.ink }
 }
 
 enum Metrics {

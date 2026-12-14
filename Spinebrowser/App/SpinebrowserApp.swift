@@ -163,6 +163,15 @@ struct RootView: View {
                 .environment(\.palette, palette)
         }
         #endif
+        // On the Mac, the import opened from Settings stacks on Settings' own sheet instead.
+        .sheet(isPresented: Binding(
+            get: { store.isImportOpen && !(Platform.isMac && store.isSettingsOpen) },
+            set: { store.isImportOpen = $0 }
+        )) {
+            ImportSheet()
+                .environment(store)
+                .environment(\.palette, palette)
+        }
         // The paywall's layout and products come from the RevenueCat dashboard.
         .sheet(isPresented: $pro.isPaywallOpen) {
             PaywallView(displayCloseButton: true)
