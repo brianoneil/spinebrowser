@@ -28,6 +28,10 @@ If Pro lapses, sync stops and everything stays on the device. Turning Spine's sy
 
 **Clear browsing data** clears history everywhere when sync is on. The confirmation says so.
 
+**Removing history** in the History view travels the same way, with no change to the records. A page with no visits left is a deleted `Visit` record. A page with fewer visits is a changed one. The merge adds visits up and can't drop one, so a device that changed the same page before it heard of the removal sends the removed visits back. The device that removed them remembers what it removed, per page, for 90 days, in `history-removed.json` beside `history.json`. That file never syncs. When the visits come back, that device drops them again as it adopts the merged history, and its next save takes them off iCloud and off the other devices. Clear browsing data gets the same protection.
+
+Two gaps stay open. A removed visit comes back for good when the device that removed it never syncs again, or when the other device first syncs more than 90 days later. And a page the removing device never held, visited elsewhere and not yet synced when you cleared, arrives afterwards as new.
+
 ## How it's built
 
 - `Packages/SpineSync` is a local Swift package. It holds the record types, the merge rules and the CloudKit transport. Its tests run without the app or a network: `cd Packages/SpineSync && swift test`.
@@ -46,7 +50,8 @@ If Pro lapses, sync stops and everything stays on the device. Turning Spine's sy
 
 ## Testing
 
-- `swift test` in `Packages/SpineSync` covers the merge rules on a fake server that refuses stale saves the way CloudKit does: renames on two devices, deletes, history adding up, other devices' tabs, a second install folding its seed into the first, a deleted zone, relaunch, and sign-out. For folders: a folder and its tabs arriving in order, rename, move and delete, a delete that arrives without its tabs, nested and empty folders, the same folder made on two devices, a folder anchored to a tab that folds, a tab's own name set and cleared, a reorder, two folders filed in each other, a tab rewritten by an older build, and a record kind this build doesn't know.
+- `swift test` in `Packages/SpineSync` covers the merge rules on a fake server that refuses stale saves the way CloudKit does: renames on two devices, deletes, history adding up, other devices' tabs, a second install folding its seed into the first, a deleted zone, relaunch, and sign-out. For folders: a folder and its tabs arriving in order, rename, move and delete, a delete that arrives without its tabs, nested and empty folders, the same folder made on two devices, a folder anchored to a tab that folds, a tab's own name set and cleared, a reorder, two folders filed in each other, a tab rewritten by an older build, and a record kind this build doesn't know. For history removal: a removed page and a removed visit time reaching the other device, a page sent back by a device that hadn't heard, a removal still waiting to send, and a removal that meets a merge.
+- `Tools/HistoryCheck/run.sh` checks the app's side of that without the app: grouping by day, search, removing a row, a day and a range, and that visits removed by hand don't come back when merged history is adopted.
 - On a Mac, two copies of a Debug build act as two installs. Each gets its own data folder and device id:
 
   ```sh

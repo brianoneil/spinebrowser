@@ -51,8 +51,11 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut("]")
                 .disabled(!(store?.focusedRuntime.canGoForward ?? false))
             Divider()
-            Button("Show the Archive") { store?.isArchiveOpen = true }
+            Button("Show History") { store?.showHistory() }
                 .keyboardShortcut("y")
+                .disabled(store == nil)
+            Button("Show the Archive") { store?.isArchiveOpen = true }
+                .keyboardShortcut("y", modifiers: [.command, .shift])
                 .disabled(store == nil)
         }
 

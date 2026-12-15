@@ -275,6 +275,7 @@ struct CommandResult: Identifiable {
         case togglePair
         case archiveToday
         case showArchive
+        case showHistory
         case showSettings
         case importFromArc
         case findExtensions
@@ -742,6 +743,10 @@ enum CommandModel {
         ))
         commands += TabActions.commands(in: store)
         commands.append(CommandResult(id: "archive", kind: .showArchive, title: "Show the archive", symbol: "clock"))
+        commands.append(CommandResult(
+            id: "history", kind: .showHistory, title: "Show history", subtitle: "Every page you've visited, by day",
+            symbol: "clock.arrow.circlepath"
+        ))
         commands.append(CommandResult(id: "settings", kind: .showSettings, title: "Settings", symbol: "slider.horizontal.3"))
         commands.append(CommandResult(
             id: "import-arc", kind: .importFromArc, title: "Bring in from Arc", subtitle: "Spaces, tabs and history",
@@ -809,6 +814,7 @@ enum CommandModel {
         case .togglePair: store.togglePair()
         case .archiveToday: store.archiveAllToday()
         case .showArchive: store.isArchiveOpen = true
+        case .showHistory: store.showHistory()
         case .showSettings: store.isSettingsOpen = true
         case .importFromArc: store.isImportOpen = true
         case .findExtensions: store.newTab(url: ChromeWebStore.home)
