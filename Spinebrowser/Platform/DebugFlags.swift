@@ -59,6 +59,7 @@ extension DebugFlags {
     ///   profiles (see ProfileProbe; profiles:leave and profiles:check test a quit mid-removal),
     ///   import (an Arc folder, brought in with the preview's starting choices),
     ///   import-sheet (start, found or done>an Arc folder: the import sheet on that moment).
+    ///   Private windows have their own steps: see PrivateDebug.
     @MainActor
     static func stage(_ store: BrowserStore) async {
         if let state = value("SPINE_SPINE").flatMap(SpineState.init(rawValue:)) { store.setSpine(state) }
@@ -120,7 +121,7 @@ extension DebugFlags {
                 let parts = argument.split(separator: ">", maxSplits: 1).map(String.init)
                 ArcImportDebug.pending = (parts[0], ArcImportDebug.folder(parts.count > 1 ? parts[1] : "arc-import-test"))
                 store.isImportOpen = true
-            default: break
+            default: await PrivateDebug.step(parts[0], argument, in: store)
             }
         }
     }
