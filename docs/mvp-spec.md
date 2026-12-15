@@ -233,6 +233,7 @@ The same browser, minus the fold. Everything above holds on iPad; this is what c
 | File | New Tab · New Window | ⌘T · ⌘N |
 | View | Change the Spine · Reload · Zoom In · Zoom Out · Actual Size · Show Reader | ⌃⌘S · ⌘R · ⌘+ · ⌘− · ⌘0 · ⇧⌘R |
 | History | Back · Forward · Show the Archive | ⌘[ · ⌘] · ⌘Y |
+| History | Downloads | ⇧⌘J |
 | Tabs | Search or Command · Reopen Closed Tab · Close Tab | ⌘L · ⇧⌘T · ⌘W |
 | Tabs | Next Tab · Previous Tab · Tab 1 to 8 · Last Tab | ⌃Tab · ⌃⇧Tab · ⌘1–⌘8 · ⌘9 |
 | Tabs | Pin Tab · Open a Pair · Focus the Other Window · Swap Sides | ⌘D · ⌥⌘P · ⌥⌘→ · ⌥⌘S |
@@ -262,7 +263,7 @@ The same browser, with a pointer and a menu bar. Everything above holds on the M
 
   Find uses a find bar over the focused page. Print prints the focused page. Close Window, Enter Full Screen, Services, Hide and Quit are the system's own.
 - **Default browser.** Spine declares `http` and `https`, so macOS can make it the default. Settings has a **Make Spine the default browser** row; the system asks for consent. Links opened in other apps land as a tab in the window you were using, and opening Spine with no window opens one. The iOS web-browser entitlement plays no part.
-- **Downloads, uploads and print.** Downloads go to Downloads and never take the page with them. Uploads use the standard open panel. Print prints the page.
+- **Downloads, uploads and print.** Downloads go to Downloads and never take the page with them (§4.22). Uploads use the standard open panel. Print prints the page.
 - **Settings is a window.** ⌘, opens it. It holds the same sections in one column, with the same habits. "Your data" says "on this Mac". Pro is the same entitlement: **Get Spine Pro** opens the RevenueCat paywall, **Restore purchases** brings back a purchase made with the same Apple Account, and **Manage purchase** opens the App Store's subscription page, since RevenueCat's Customer Center has no macOS version.
 - **Media.** Pages may ask for the camera and microphone; the system's own prompt is the only one.
 - **Distribution.** Mac App Store, universal purchase with the iPhone and iPad app, one Pro entitlement. The app is sandboxed.
@@ -400,6 +401,37 @@ One sheet brings an Arc browser over: Spaces, Favorites, Pinned tabs and folders
 - **Running it twice is safe.** ArcImport.json, beside the rest of Spine's state, remembers what each Arc Space, folder, tab, archived tab and rule became. A second run adds only what's new in Arc. Something you deleted or moved after an import never comes back, and a Space you deleted stays out of the list.
 - **Profiles.** A new Space that was on one of Arc's other profiles gets a Spine profile of the same name, made if it isn't there, so its sign-ins stay apart here as they did. Arc's default profile is Main. Sign-ins themselves don't come over.
 - Design: Paper page **Coming from Arc**, board "Import — Bring in from Arc".
+
+### 4.22 Downloads
+
+A file you save from the web goes to disk, shows up in one list, and tells you how it went. One list for the whole app, whichever window started it.
+
+- **What downloads.** A response the page can't show, a response the server marks as an attachment, and a link with the `download` attribute, which keeps the name the link gives it. A file a page makes itself (a blob) downloads too. The page you were on stays put.
+- **Where files go.** On the Mac, your Downloads folder. On iPhone and iPad, Spine's own Downloads folder, which the Files app shows under Spine. A name that's taken gets a number: `report.pdf`, then `report 1.pdf`. Spine doesn't ask where to save.
+- **The Downloads view.** A sheet in the manner of the Archive: grouped by day (Today, Yesterday, then the date), newest first, searchable by name or site. Each row has the file's name, the site and the size.
+  - **Running.** A ring and a bar fill as the file comes down, with "14.9 MB of 25.2 MB" beside the site. A server that doesn't give a size gets "1.4 MB so far" and a bar that breathes. × cancels.
+  - **Done.** Tap the row, or **Open**. The Mac opens the file in its default app; iPhone and iPad show it in Quick Look.
+  - **Failed.** The row says why in madder, in a sentence: "The connection dropped partway.", "You’re offline.", "There isn’t enough room to save it." **Resume** picks up where it stopped when the server allows it; otherwise **Try again** starts over.
+  - **Cancelled.** **Download again** starts over.
+  - **Moved or deleted.** A finished file that's no longer where Spine saved it says so, and offers **Download again** in place of Open. The list checks when it opens and when Spine comes back to the front.
+- **Each row's menu** (the ⋯, a right-click or a long press): **Open**, **Show in Finder** on the Mac or **Share…** on iPhone and iPad, **Copy link**, **Remove from list**. Removing a row leaves the file alone.
+- **Clear list** empties the list of everything that has stopped, and says so in place: "Cleared. Your files stay where they are." Running downloads stay.
+- **The Spine says when something is downloading.** It shows while a download runs, for a few seconds after it finishes, and after a failure until you open the list. The rest of the time it isn't there. Tap it for the Downloads view.
+
+| Spine | What shows |
+|---|---|
+| **Sidebar** | One line above Search or command: a ring, the file's name, and the percentage. Finished, a tick and "Downloaded". Several at once read "3 downloads". |
+| **Spines** · **Rail** | A disc at the foot of the strip, above »: the ring around an arrow, then a tick. |
+| **Hidden**, the cover, a phone, a narrow window | A glass disc in the page's lower left corner, the side the Spine comes in from. The overlay Sidebar carries the line. |
+
+- **A failure gets a word.** The line reads "Failed" in madder, the strip's disc carries "Failed" beneath it, and the glass disc widens to "Download failed". With another download still running, the count sits beside the ring: "1 failed".
+- **Ways in.** History ▸ **Downloads** (⇧⌘J), "Show downloads" in the command bar, and the indicator.
+- **The list survives a relaunch.** It's saved in `downloads.json` beside the rest of Spine's state, newest 500. A download cut off by quitting comes back as failed: "Spine quit before this finished." The indicator says so until you look.
+- **No half files left behind.** A download that's cancelled, or fails with nothing to resume, takes its partial file with it. One that can resume keeps its partial until you resume it, remove it, clear the list or quit.
+- **Sign-ins hold.** A retry runs with the profile the download first used, so a file behind a login still comes down. If that profile is gone, it uses Main.
+- **Local to the device.** The list doesn't sync.
+- Out of scope here: choosing the folder, "ask where to save", renaming a file.
+- Design: no Paper board yet. Built from the Archive view's layout and the Spine's own parts.
 
 ### Explicitly out of MVP
 
