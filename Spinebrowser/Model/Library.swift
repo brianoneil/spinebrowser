@@ -97,7 +97,7 @@ final class Library {
         isPrivate = true
         self.ordinary = ordinary
         history = History()
-        favicons.keepsNothing = true
+        favicons.keepsNothing = !PrivateRules.leaves(.faviconCache, isPrivate: true)
         archiveAfterHours = nil
         settings = ordinary.settings
         spaces = [Space(name: PrivateRules.name, emoji: "", binding: PrivateRules.binding)]
@@ -955,7 +955,7 @@ final class Library {
         forgetReader(tab.id)
         tabLeaves(tab.id)
         tabs.removeAll { $0.id == tab.id }
-        guard let url = tab.url, !tab.isBookmarklet, !isPrivate else { return }
+        guard let url = tab.url, !tab.isBookmarklet, PrivateRules.leaves(.archiveEntry, isPrivate: isPrivate) else { return }
         archive.insert(
             ArchivedTab(url: url, title: tab.displayTitle, spaceID: tab.spaceID, tileHex: tab.tileHex),
             at: 0
@@ -1136,7 +1136,7 @@ final class Library {
     /// A new address in a tab is a visit when you got there: a link, back or forward, or an
     /// address you gave it. A tab coming back with the page it already had is not.
     private func recordVisit(_ tabID: UUID, from previous: URL?, title: String?, state: TabRuntime) {
-        guard !isPrivate else { return }
+        guard PrivateRules.leaves(.historyVisit, isPrivate: isPrivate) else { return }
         guard let url = state.currentURL, let tab = tab(id: tabID),
               let spaceID = tab.spaceID ?? window(showing: tabID)?.focusedPane.spaceID else { return }
         // The address can land before the page's title does. A title that hasn't changed
@@ -1192,7 +1192,7 @@ final class Library {
     // MARK: Persistence
 
     func scheduleSave() {
-        guard !isPrivate else { return }
+        guard PrivateRules.leaves(.savedState, isPrivate: isPrivate) else { return }
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
@@ -1203,7 +1203,7 @@ final class Library {
     }
 
     func saveNow() {
-        guard !isPrivate else { return }
+        guard PrivateRules.leaves(.savedState, isPrivate: isPrivate) else { return }
         saveTask?.cancel()
         Persistence.save(snapshot())
         historySaveTask?.cancel()
@@ -1219,7 +1219,7 @@ final class Library {
     }
 
     private func scheduleHistorySave() {
-        guard !isPrivate else { return }
+        guard PrivateRules.leaves(.historyVisit, isPrivate: isPrivate) else { return }
         historySaveTask?.cancel()
         historySaveTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))

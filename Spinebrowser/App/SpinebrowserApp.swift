@@ -86,6 +86,7 @@ struct BrowserWindow: View {
                     .focusedSceneValue(\.browser, shown)
                     .id(shown.id)
                     .transition(.opacity)
+                    .modifier(PrivateCover(isPrivate: shown.isPrivate))
                     .onChange(of: scenePhase) { _, phase in
                         if phase == .active { library.windowBecameActive(store.id) }
                     }
@@ -118,8 +119,6 @@ struct BrowserWindow: View {
         guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) else { return }
         if let store {
             store.openIncoming(url)
-            // The link is this window's. A private window in front of it waits behind.
-            store.privateWindowStepsBehind()
         } else {
             pendingLinks.append(url)
         }
@@ -224,7 +223,8 @@ struct RootView: View {
             }
         }
         #if DEBUG
-        .task { if PrivateDebug.stagesOnce(store) { await DebugFlags.stage(store) } }
+        // A task of its own: on iPhone the script outlives this view while a private window covers it.
+        .task { if PrivateDebug.stagesOnce(store) { Task { await DebugFlags.stage(store) } } }
         #endif
         #if os(macOS) && DEBUG
         .task { await DebugSnapshot.captureAfterDelay() }

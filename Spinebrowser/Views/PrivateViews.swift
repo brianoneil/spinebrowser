@@ -9,10 +9,13 @@ extension PrivateSession {
     /// Whether a private window gets a window of its own: the Mac and iPad. An iPhone shows one
     /// window, so there it takes the ordinary window's place.
     static var opensWindows: Bool {
+        #if DEBUG
+        if PrivateDebug.forcesInPlace { return false }
+        #endif
         #if os(macOS)
-        true
+        return true
         #else
-        UIApplication.shared.supportsMultipleScenes
+        return UIApplication.shared.supportsMultipleScenes
         #endif
     }
 }
@@ -46,6 +49,7 @@ struct PrivateWindow: View {
                     .focusedSceneValue(\.browser, session.store)
                     .background(PrivateWindowWatcher(sessionID: session.id, library: library))
                     .navigationTitle(PrivateRules.name)
+                    .modifier(PrivateCover(isPrivate: true))
             } else {
                 // No session behind it: one the system put back at launch, or one just closed.
                 // Sessions live in memory, so there's nothing to show and the window goes.
@@ -59,6 +63,35 @@ struct PrivateWindow: View {
         // Links from other apps and Handoff never land here.
         .handlesExternalEvents(preferring: [], allowing: [])
         .privateWindowOpener()
+    }
+}
+
+/// iOS keeps a picture of each window for the app switcher, and keeps it on disk. A private window
+/// covers itself the moment it leaves the front, so that picture shows cloth and a word, not a page.
+struct PrivateCover: ViewModifier {
+    let isPrivate: Bool
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.overlay {
+            if isPrivate, scenePhase != .active {
+                let p = Palette(isDark: colorScheme == .dark, trueBlack: false)
+                let binding = PrivateRules.binding
+                ZStack {
+                    LinearGradient(colors: [binding.tint(p), binding.deep(p)], startPoint: .top, endPoint: .bottom)
+                    Text(PrivateRules.name)
+                        .font(Typeface.spaceTitle)
+                        .foregroundStyle(binding.ink(p))
+                }
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+            }
+        }
+        #else
+        content
+        #endif
     }
 }
 
@@ -98,7 +131,7 @@ private struct PrivateWindowWatcher: NSViewRepresentable {
             // The title bar is hidden; the title still names the window in the Window menu and Mission Control.
             window.title = PrivateRules.name
             // A private window isn't put back at the next launch.
-            window.isRestorable = false
+            window.isRestorable = PrivateRules.leaves(.restoredWindow, isPrivate: true)
             coordinator.observer = NotificationCenter.default.addObserver(
                 forName: NSWindow.willCloseNotification, object: window, queue: .main
             ) { _ in

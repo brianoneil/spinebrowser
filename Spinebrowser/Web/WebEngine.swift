@@ -48,10 +48,10 @@ final class WebEngine: NSObject {
         isPrivate = library.isPrivate
         super.init()
         // Main's cookie jar. Other profiles copy this configuration with a store of their own.
-        configuration.websiteDataStore = isPrivate ? .nonPersistent() : .default()
+        configuration.websiteDataStore = PrivateRules.leaves(.websiteData, isPrivate: isPrivate) ? .default() : .nonPersistent()
         // Every page shares the extension controller, so content scripts reach all of them.
         // A private window runs no extensions.
-        if !isPrivate { configuration.webExtensionController = library.extensions.controller }
+        if PrivateRules.runsExtensions(isPrivate: isPrivate) { configuration.webExtensionController = library.extensions.controller }
         // WebKit's bare user agent has no Safari token, so sites that sniff for a browser
         // version (vibe.us, among others) call it outdated and refuse to load.
         configuration.applicationNameForUserAgent = Self.safariUserAgentSuffix

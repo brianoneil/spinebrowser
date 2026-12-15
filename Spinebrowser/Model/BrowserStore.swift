@@ -425,6 +425,9 @@ final class BrowserStore {
             ordinaryLibrary.activeWindow?.openIncoming(url)
             return
         }
+        // On iPhone a private window may be covering this one. The link is this window's, so it
+        // comes forward and the private window waits behind.
+        privateWindowStepsBehind()
         freshPrompt?.cancel()
         freshPrompt = nil
         isCommandBarOpen = false

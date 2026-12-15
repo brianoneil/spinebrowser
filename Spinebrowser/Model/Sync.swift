@@ -53,7 +53,7 @@ final class SyncService {
     /// Runs sync while it's wanted and paid for; stops it otherwise. Safe to call often.
     func setActive(_ active: Bool) {
         if active {
-            guard transport == nil, !library.isPrivate else { return }
+            guard transport == nil, PrivateRules.leaves(.sync, isPrivate: library.isPrivate) else { return }
             // Whatever changed while sync was off goes into the ledger before the first fetch.
             coordinator.localStateChanged(localState())
             let transport = CloudKitTransport(containerIdentifier: Self.containerID, coordinator: coordinator)

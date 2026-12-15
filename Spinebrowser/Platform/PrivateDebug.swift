@@ -18,12 +18,19 @@ import AppKit
 /// - cross-drop:<address>: a tab dragged out of the private window and dropped on this window's Pinned.
 /// - private-report: what's open, and whether closed private windows have been released.
 /// - command:<id>: runs the command-bar command with that id, found by typing "private window".
+/// - toggle-blocking: flips tracker blocking, to see a setting reach both kinds of window.
+/// - window-state: what this window shows, to compare before a private window covers it and after.
 /// - Mac only: menu:<title> picks that item from the File menu, menu-report lists the File menu,
 ///   close-window:<title> closes the window with that title as its close button would, windows
 ///   lists the windows on screen, quit-app quits as ⌘Q does.
 @MainActor
 enum PrivateDebug {
     private static let log = Logger(subsystem: "Spinebrowser", category: "Private")
+
+    /// SPINE_PRIVATE_INPLACE=1 makes a private window take the ordinary window's place, as it
+    /// does on iPhone, so the Mac build can run that path.
+    static let forcesInPlace = ProcessInfo.processInfo.environment["SPINE_PRIVATE_INPLACE"] == "1"
+        || UserDefaults.standard.string(forKey: "SPINE_PRIVATE_INPLACE") == "1"
     private static var staged: Set<UUID> = []
     private static var ended: [Ended] = []
 
@@ -70,7 +77,7 @@ enum PrivateDebug {
         case "private":
             guard let session = ordinary.privateSessions.last else { return say("no private window for \(argument)") }
             let parts = argument.split(separator: ":", maxSplits: 1).map(String.init)
-            if parts[0] == "command" {
+            if parts[0] == "command" || parts[0] == "toggle-blocking" {
                 await step(parts[0], parts.count > 1 ? parts[1] : "", in: session.store)
             } else {
                 await run(parts[0], parts.count > 1 ? parts[1] : "", in: session.store, label: "private")
@@ -90,6 +97,17 @@ enum PrivateDebug {
             say("cross-drop: ordinary tabs \(before) -> \(store.tabs.count)")
         case "private-report":
             report(ordinary)
+        case "toggle-blocking":
+            // A setting changed from either kind of window lands in the ordinary library and every private one.
+            store.updateSettings { $0.blocksTrackers.toggle() }
+            say("toggle-blocking from \(store.isPrivate ? "private" : "ordinary") window: ordinary \(ordinary.settings.blocksTrackers), "
+                + "private \(ordinary.privateSessions.map(\.library.settings.blocksTrackers))")
+        case "window-state":
+            // What the ordinary window shows, to compare before a private window covers it and after.
+            let state = store.snapshot()
+            let front = store.hostedPrivateSession.map { $0.isInFront ? "private window in front" : "private window behind" } ?? "no private window"
+            say("window-state: tabs \(store.tabs.map(\.displayTitle)), showing \(state.panes.compactMap(\.tabID).compactMap { store.tab(id: $0)?.displayTitle }), "
+                + "spine \(state.spineState.rawValue), pair \(state.shownPairID != nil), \(front)")
         case "command":
             let results = CommandModel.sections(for: "private window", in: store).flatMap(\.results)
             say("command: typing \"private window\" offers \(results.map(\.title))")
