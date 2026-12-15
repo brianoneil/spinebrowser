@@ -65,6 +65,8 @@ final class Library {
     /// Chrome extensions and the WebKit controller that runs them. Its own list is observed.
     @ObservationIgnored private(set) lazy var extensions = ExtensionStore(library: self)
     let favicons = FaviconStore()
+    /// What each tab is playing, which are muted, and whose video is in Picture in Picture.
+    @ObservationIgnored private(set) lazy var media = MediaCenter(library: self)
     /// Pro sync through iCloud. Idle until it's switched on.
     @ObservationIgnored private(set) lazy var sync = SyncService(library: self)
 
@@ -302,6 +304,7 @@ final class Library {
     func window(_ window: BrowserStore, shows tabIDs: [UUID]) {
         let fresh = Set(tabIDs).subtracting(shownByWindow[window.id] ?? [])
         if shownByWindow[window.id] != tabIDs { shownByWindow[window.id] = tabIDs }
+        media.shownChanged(Set(shownByWindow.values.joined()))
         guard !fresh.isEmpty else { return }
         for other in liveWindows where other.id != window.id {
             other.release(fresh)
@@ -963,7 +966,10 @@ final class Library {
     func unloadIdleTabs(now: Date = .now) {
         guard settings.unloadsIdleTabs else { return }
         let shown = shownTabIDs
-        let idle = tabs.filter { !shown.contains($0.id) && now.timeIntervalSince($0.lastActiveAt) > 30 * 60 }
+        // A tab that's playing, or whose video is out in Picture in Picture, isn't idle.
+        let idle = tabs.filter {
+            !shown.contains($0.id) && !media.keepsPage($0.id) && now.timeIntervalSince($0.lastActiveAt) > 30 * 60
+        }
         idle.forEach { engine.park($0.id) }
     }
 

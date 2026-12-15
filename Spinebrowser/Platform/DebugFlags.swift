@@ -120,6 +120,7 @@ extension DebugFlags {
                 let parts = argument.split(separator: ">", maxSplits: 1).map(String.init)
                 ArcImportDebug.pending = (parts[0], ArcImportDebug.folder(parts.count > 1 ? parts[1] : "arc-import-test"))
                 store.isImportOpen = true
+            case let name where name.hasPrefix("media-"): await MediaDebug.step(name, argument, store)
             default: break
             }
         }

@@ -22,6 +22,7 @@
 	<string>Spine shows pages that ask for your microphone.</string>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>remote-notification</string>
 	</array>
 </dict>

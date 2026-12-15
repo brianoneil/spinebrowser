@@ -147,6 +147,8 @@ struct BrowserSettings: Codable, Equatable {
 
     var theme: Theme = .system
     var unloadsIdleTabs = true
+    /// Switching away from a tab whose video is playing moves the video to Picture in Picture.
+    var takesVideoAlong = true
     var blocksTrackers = true
     /// At night the desk goes OLED black. Pages and the Spine keep their tone.
     var trueBlackAtNight = false
@@ -170,6 +172,7 @@ struct BrowserSettings: Codable, Equatable {
         let defaults = BrowserSettings()
         theme = (try? c.decodeIfPresent(Theme.self, forKey: .theme)) ?? defaults.theme
         unloadsIdleTabs = (try? c.decodeIfPresent(Bool.self, forKey: .unloadsIdleTabs)) ?? defaults.unloadsIdleTabs
+        takesVideoAlong = (try? c.decodeIfPresent(Bool.self, forKey: .takesVideoAlong)) ?? defaults.takesVideoAlong
         blocksTrackers = (try? c.decodeIfPresent(Bool.self, forKey: .blocksTrackers)) ?? defaults.blocksTrackers
         trueBlackAtNight = (try? c.decodeIfPresent(Bool.self, forKey: .trueBlackAtNight)) ?? defaults.trueBlackAtNight
         hidesControlsWhileReading = (try? c.decodeIfPresent(Bool.self, forKey: .hidesControlsWhileReading))

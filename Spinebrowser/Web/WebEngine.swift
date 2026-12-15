@@ -59,6 +59,8 @@ final class WebEngine: NSObject {
             WKUserScript(source: Self.dragScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         )
         configuration.userContentController.add(DragMessageProxy(engine: self), name: Self.dragMessage)
+        // Pages report their sound and video, so a tab can wear a speaker, be muted and go to Picture in Picture.
+        installMedia(in: configuration, reportingTo: library.media)
         // The Chrome Web Store's own button adds to this browser instead of sitting disabled.
         configuration.userContentController.addUserScript(
             WKUserScript(source: Self.storeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
@@ -435,6 +437,7 @@ final class WebEngine: NSObject {
         observers[tabID]?.forEach { $0.invalidate() }
         observers[tabID] = nil
         homeNavigations[tabID] = nil
+        library?.media.pageReleased(tabID)
         if let view = views.removeValue(forKey: tabID) {
             view.stopLoading()
             view.removeFromSuperview()
@@ -589,7 +592,7 @@ final class WebEngine: NSObject {
     }
     #endif
 
-    private func tabID(for webView: WKWebView) -> UUID? {
+    func tabID(for webView: WKWebView) -> UUID? {
         views.first { $0.value === webView }?.key
     }
 
