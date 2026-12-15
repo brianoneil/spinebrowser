@@ -122,7 +122,8 @@ private struct KeepDropTarget: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .overlay {
-                if store.drag != nil || isTargeted {
+                // A private window has no Pinned and no Essentials to drop on.
+                if !store.isPrivate, store.drag != nil || isTargeted {
                     shape
                         .fill(p.accentSoft.opacity(isTargeted ? 0.55 : 0))
                         .overlay {
@@ -140,7 +141,7 @@ private struct KeepDropTarget: ViewModifier {
             // Folders and Pairs only move within Pinned: dropped on it, they go to the foot of its top level.
             .onDrop(of: SpineDropDelegate.types, delegate: SpineDropDelegate(
                 store: store,
-                takes: { cargo in tier == .pinned || !cargo.onlyMovesInPinned },
+                takes: { cargo in !store.isPrivate && (tier == .pinned || !cargo.onlyMovesInPinned) },
                 over: { _ in
                     isTargeted = true
                     return true

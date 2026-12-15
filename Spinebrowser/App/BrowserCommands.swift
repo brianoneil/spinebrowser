@@ -11,10 +11,13 @@ extension FocusedValues {
 /// The menu bar and its shortcuts. On iPad they show in the menu bar and when you hold ⌘;
 /// the same commands carry over to the Mac.
 struct BrowserCommands: Commands {
+    /// What every window shares, for commands that work with no window open.
+    var library: Library?
     @FocusedValue(\.browser) private var store
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
+            PrivateWindowCommands(store: store, library: library)
             Button("New Tab") { store?.newTab() }
                 .keyboardShortcut("t")
                 .disabled(store == nil)
@@ -53,7 +56,7 @@ struct BrowserCommands: Commands {
             Divider()
             Button("Show the Archive") { store?.isArchiveOpen = true }
                 .keyboardShortcut("y")
-                .disabled(store == nil)
+                .disabled(store?.isPrivate ?? true)
         }
 
         CommandMenu("Tabs") {
@@ -81,7 +84,7 @@ struct BrowserCommands: Commands {
             Divider()
             Button(pinLabel) { store?.togglePinFocused() }
                 .keyboardShortcut("d")
-                .disabled(store?.focusedTab == nil || store?.focusedTab?.tier == .essential)
+                .disabled(store?.focusedTab == nil || store?.focusedTab?.tier == .essential || store?.isPrivate == true)
             Button(store?.isPair == true ? "Close the Pair" : "Open a Pair") { store?.togglePair() }
                 .keyboardShortcut("p", modifiers: [.command, .option])
                 .disabled(store == nil)
@@ -116,7 +119,7 @@ struct BrowserCommands: Commands {
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { store?.isSettingsOpen = true }
                 .keyboardShortcut(",")
-                .disabled(store == nil)
+                .disabled(store?.isPrivate ?? true)
         }
 
         CommandGroup(after: .textEditing) {
