@@ -1188,6 +1188,17 @@ final class Library {
         scheduleHistorySave()
     }
 
+    /// Changes history by hand, as the History view does when it removes visits. Saved at once,
+    /// and sync hears of it at once, so a removal doesn't wait behind the next page load.
+    func editHistory(_ change: (inout History) -> Void) {
+        let before = history.visits
+        change(&history)
+        guard history.visits != before else { return }
+        historySaveTask?.cancel()
+        HistoryPersistence.save(history)
+        sync.localChanged()
+    }
+
     private func scheduleHistorySave() {
         historySaveTask?.cancel()
         historySaveTask = Task { [weak self] in
