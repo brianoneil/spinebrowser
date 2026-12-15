@@ -38,6 +38,7 @@ struct SidebarView: View {
                 }
             }
             .keyboardTop($keyboardTop)
+            DownloadsLine(binding: binding)
             commandField(binding)
         }
         .padding(.top, SpineMetrics.sidebarTop + spineTopInset)

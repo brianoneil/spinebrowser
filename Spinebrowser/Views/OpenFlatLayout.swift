@@ -131,6 +131,15 @@ struct OpenFlatLayout: View {
                     .transition(.opacity)
                 }
 
+                // With no Spine on screen, downloads report from the page's lower corner, on the side
+                // the Spine comes in from.
+                if spineWidth == 0 {
+                    DownloadsDisc()
+                        .padding(.leading, (ownBar || hasColumn ? 0 : insets.leading) + 14)
+                        .padding(.bottom, Platform.isMac ? 14 : ownBar ? 28 : max(insets.bottom, 8) + 12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                }
+
                 if !showsSidebar {
                     // A phone's bottom bar sits over the page, so the Sidebar's field stays above it, and
                     // the Spine button stays in reach to put it away.

@@ -66,6 +66,7 @@ final class BrowserStore {
     /// Bumps each time a line lands where it was dropped in Pinned or Essentials, for a light tap.
     private(set) var landings = 0
     var isArchiveOpen = false
+    var isDownloadsOpen = false
     /// The space being named and bound, if its sheet is up.
     var editingSpaceID: UUID?
     var isSettingsOpen = false

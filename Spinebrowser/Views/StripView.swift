@@ -52,6 +52,7 @@ struct StripView: View {
                     if phase == .interacting { store.closeFolderCard() }
                 }
             }
+            DownloadsMark(binding: binding)
             expand(binding)
         }
         .padding(.top, SpineMetrics.stripTop + spineTopInset)
