@@ -232,7 +232,7 @@ The same browser, minus the fold. Everything above holds on iPad; this is what c
 |---|---|---|
 | File | New Tab · New Window | ⌘T · ⌘N |
 | View | Change the Spine · Reload · Zoom In · Zoom Out · Actual Size · Show Reader | ⌃⌘S · ⌘R · ⌘+ · ⌘− · ⌘0 · ⇧⌘R |
-| History | Back · Forward · Show the Archive | ⌘[ · ⌘] · ⌘Y |
+| History | Back · Forward · Show History · Show the Archive | ⌘[ · ⌘] · ⌘Y · ⇧⌘Y |
 | Tabs | Search or Command · Reopen Closed Tab · Close Tab | ⌘L · ⇧⌘T · ⌘W |
 | Tabs | Next Tab · Previous Tab · Tab 1 to 8 · Last Tab | ⌃Tab · ⌃⇧Tab · ⌘1–⌘8 · ⌘9 |
 | Tabs | Pin Tab · Open a Pair · Focus the Other Window · Swap Sides | ⌘D · ⌥⌘P · ⌥⌘→ · ⌥⌘S |
@@ -401,6 +401,23 @@ One sheet brings an Arc browser over: Spaces, Favorites, Pinned tabs and folders
 - **Profiles.** A new Space that was on one of Arc's other profiles gets a Spine profile of the same name, made if it isn't there, so its sign-ins stay apart here as they did. Arc's default profile is Main. Sign-ins themselves don't come over.
 - Design: Paper page **Coming from Arc**, board "Import — Bring in from Arc".
 
+### 4.24 History
+
+Every page you visit, by day, in one place. Before this, history only surfaced as command-bar results, and the only way to remove any of it was to clear all of it.
+
+- **A sheet like the Archive.** Days run newest first, and so do the pages in each day: Today, Yesterday, then the date. A row has the site's icon, the page's title, the site and the time of the last visit that day. A page you visited on three days shows under all three.
+- **It opens on the Space in front.** Spaces keep separate histories, and that holds here. The line under the title says whose history is showing ("Pages you visited in Work"). Its menu switches to **Every Space**, where each row also names its Space. With one Space there's no menu.
+- **Search matches title and address.** Every word you type has to be in one or the other. Case and accents don't count. When nothing in this Space matches and another Space has a match, **Search every Space** is one tap away.
+- **A row opens its page** as a new Today tab in the Space in front, and the sheet closes. If a tab in that Space, or an Essential, is already on that address, Spine switches to it.
+- **A row's menu** (right-click, or touch and hold): **Open**, **Open in a Pair**, **Copy Link**, **Remove from History**. Open in a Pair puts the page in the other window of the Pair on screen, or opens a Pair with it beside the page you're on. On touch, swipe left for Remove and Copy Link, right for Open in a Pair.
+- **Removing comes in three sizes.** One row: that page's visits on that day, gone without a question. A day: the ⋯ on the day's label, **Remove This Day…**. A stretch of time: **Clear…** beside Done, with the last hour, today, or all of it. A day and a clear ask first, in the usual confirmation, and say what goes and from where. Each acts on what the sheet shows: one Space, or every Space. During a search the days lose their menu, since removing a day would take pages that aren't on screen.
+- **History only.** Cookies, sign-ins, caches and the archive stay. Settings ▸ Clear browsing data still clears everything.
+- **Removing trims.** A page keeps the visits outside what you removed, and its count drops by what went, so a site you open daily keeps its place in Frequent after you clear the last hour. A page with no visit left goes. A page with more visits than its ten kept times, and none of those left, stays at its first visit, unless that went too.
+- **Removals sync.** With sync on, a removed page's record is deleted from iCloud and a trimmed page's is rewritten, so your other devices lose those visits on their next fetch. The confirmations say so. Sync adds visits up and never drops one, so a device that hadn't heard can send a removed visit back. The device that removed it remembers for 90 days and drops it again, which takes it off the others again. [sync.md](sync.md) has the details and the limits.
+- **Ways in.** History ▸ **Show History** (⌘Y). **Show the Archive** moves to ⇧⌘Y. The command bar has **Show history**, next to **Show the archive**. Without a keyboard the command bar is the way in, as it is for the Archive.
+- **Empty.** "No history", and "Pages you visit in Work land here, newest first." When other Spaces have history, **Show every Space** sits under it.
+- No Paper board yet. The sheet is built from the Archive's parts and the same tokens.
+
 ### Explicitly out of MVP
 
 - AI features (Browse for Me, summaries, smart archive)
@@ -420,6 +437,7 @@ App
 │   └── Today Tabs []  (auto-archive timer)
 ├── Essentials []        (global)
 ├── Archive              (grouped by day)
+├── History              (per Space, grouped by day)
 └── Panes
     ├── Left pane  → active tab id
     └── Right pane → active tab id

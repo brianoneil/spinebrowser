@@ -105,7 +105,7 @@ struct HistoryView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { day in
-            Text("Pages you visited \(place) \(Self.phrase(day.day)) leave your history. Cookies, sign-ins and the archive stay." + syncNote)
+            Text("Pages you visited \(place) \(Self.phrase(day.day)) leave your history\(syncNote). Cookies, sign-ins and the archive stay.")
         }
     }
 
@@ -155,7 +155,7 @@ struct HistoryView: View {
                 .foregroundStyle(p.danger)
         }
         .wordsOnly()
-        .disabled(history.visits.isEmpty)
+        .disabled(scope.map { history.visits(in: $0).isEmpty } ?? history.visits.isEmpty)
         .accessibilityLabel("Clear history")
     }
 
@@ -289,7 +289,7 @@ struct HistoryView: View {
     private var place: String { showsEverySpace ? "in every Space" : "in \(store.activeSpace.name)" }
 
     /// Removals travel with sync, so the confirmation says where else they land.
-    private var syncNote: String { store.library.sync.isRunning ? " They leave your other devices too." : "" }
+    private var syncNote: String { store.library.sync.isRunning ? ", here and on your other devices" : "" }
 
     private func clearTitle(_ range: HistoryClearRange) -> String {
         switch range {
@@ -309,11 +309,11 @@ struct HistoryView: View {
 
     private func clearMessage(_ range: HistoryClearRange) -> String {
         let what = switch range {
-        case .lastHour: "Pages you visited \(place) in the last hour leave your history."
-        case .today: "Pages you visited \(place) today leave your history."
-        case .all: "Every page you visited \(place) leaves your history."
+        case .lastHour: "Pages you visited \(place) in the last hour leave your history"
+        case .today: "Pages you visited \(place) today leave your history"
+        case .all: "Every page you visited \(place) leaves your history"
         }
-        return what + " Cookies, sign-ins and the archive stay." + syncNote
+        return what + syncNote + ". Cookies, sign-ins and the archive stay."
     }
 
     /// A day as a section label: Today, Yesterday, then the date.
