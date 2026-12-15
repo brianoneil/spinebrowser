@@ -195,7 +195,7 @@ final class ReaderPageController: NSObject, WKNavigationDelegate, WKUIDelegate {
     private var panAnchor: CGFloat = 0
 
     override init() {
-        view = WKWebView(frame: .zero, configuration: Self.configuration)
+        view = PageWebView(frame: .zero, configuration: Self.configuration)
         super.init()
         view.navigationDelegate = self
         view.uiDelegate = self

@@ -161,6 +161,8 @@ struct BrowserSettings: Codable, Equatable {
     var searchEngine = SearchEngine.duckDuckGo
     /// The address Custom searches with, `%s` where the query goes. Empty until you set one.
     var customSearchTemplate = ""
+    /// Page web views can be inspected: from Safari's Develop menu, and on the Mac from the page's own menu.
+    var allowsWebInspector = false
 
     init() {}
 
@@ -182,6 +184,7 @@ struct BrowserSettings: Codable, Equatable {
         searchEngine = (try? c.decodeIfPresent(SearchEngine.self, forKey: .searchEngine)) ?? defaults.searchEngine
         customSearchTemplate = (try? c.decodeIfPresent(String.self, forKey: .customSearchTemplate))
             ?? defaults.customSearchTemplate
+        allowsWebInspector = (try? c.decodeIfPresent(Bool.self, forKey: .allowsWebInspector)) ?? defaults.allowsWebInspector
     }
 }
 

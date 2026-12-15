@@ -165,6 +165,7 @@ private struct SettingsSpread: View {
                 LinksSection()
                 ImportSection()
                 ExtensionsSection()
+                DeveloperSection()
                 AboutSection()
                 Colophon()
             }
@@ -189,6 +190,7 @@ private struct SettingsStack: View {
             ExtensionsSection()
             ProSection()
             SyncSection()
+            DeveloperSection()
             AboutSection()
             Colophon()
         }
@@ -832,7 +834,7 @@ struct RowChrome: ViewModifier {
     }
 }
 
-private struct ToggleRow: View {
+struct ToggleRow: View {
     let title: String
     let detail: String
     @Binding var isOn: Bool
