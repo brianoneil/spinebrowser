@@ -117,6 +117,7 @@ struct SidebarView: View {
                 }
                 .buttonStyle(.plain)
                 .pointerLift()
+                .overlay { TabSoundBadge(tab: tab, binding: binding, ground: p.raised) }
                 .pointerHelp(tab.displayTitle)
                 .accessibilityLabel(tab.accessibleName)
                 .tabDragSource(tab)
@@ -380,6 +381,7 @@ struct TabRow: View {
                     // The title gives way to the ×, so the two never overlap.
                     .padding(.trailing, showsClose ? 20 : 0)
             }
+            TabSoundRoom(tab: tab)
         }
         .padding(.vertical, SpineMetrics.rowVertical)
         .padding(.horizontal, SpineMetrics.rowInset)
@@ -427,6 +429,12 @@ struct TabRow: View {
                 .transition(.opacity)
                 .pointerHelp(tab.isBookmarklet ? "Remove bookmarklet" : "Close tab (⌘W)")
                 .accessibilityLabel("\(tab.isBookmarklet ? "Remove" : "Close") \(tab.displayTitle)")
+            }
+        }
+        .overlay(alignment: .trailing) {
+            if !isRenaming {
+                TabSoundButton(tab: tab, binding: binding)
+                    .padding(.trailing, SoundMetrics.rowTrailing(besideClose: showsClose))
             }
         }
         .onHover { over in
@@ -517,6 +525,9 @@ struct TabMenu: View {
         } else if store.focusedPane.tabID != tab.id {
             Button("Open in a Pair", systemImage: "rectangle.split.2x1") { store.openPair(with: tab.id) }
         }
+
+        Divider()
+        TabMediaMenu(tab: tab)
 
         Divider()
         Button("Close tab", systemImage: "xmark", role: .destructive) { store.close(tab.id) }

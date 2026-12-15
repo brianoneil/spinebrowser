@@ -622,6 +622,7 @@ private struct FolderCardTabRow: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            TabSoundRoom(tab: tab)
         }
         .modifier(FolderCardRowGround(binding: binding, isLit: isLit))
         .overlay(alignment: .leading) {
@@ -641,6 +642,12 @@ private struct FolderCardTabRow: View {
                 }
                 .buttonStyle(.plain)
                 .tabDragSource(tab)
+            }
+        }
+        .overlay(alignment: .trailing) {
+            if !isRenaming {
+                TabSoundButton(tab: tab, binding: binding)
+                    .padding(.trailing, SoundMetrics.rowTrailing(besideClose: false))
             }
         }
         .contextMenu { TabMenu(tab: tab) }

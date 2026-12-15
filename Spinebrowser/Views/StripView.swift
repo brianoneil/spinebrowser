@@ -131,6 +131,9 @@ struct StripView: View {
                 }
                 .buttonStyle(.plain)
                 .pointerLift()
+                .overlay {
+                    TabSoundBadge(tab: tab, binding: store.activeSpace.binding, ground: store.activeSpace.binding.deep(p))
+                }
                 .accessibilityLabel(tab.accessibleName)
                 .tabDragSource(tab)
                 .contextMenu { TabMenu(tab: tab) }
@@ -217,6 +220,12 @@ private struct SpineItem: View {
         }
         .buttonStyle(.plain)
         .pointerLift()
+        .overlay(alignment: .top) {
+            // On the favicon's corner: 13pt down, as the favicon is.
+            TabSoundBadge(tab: tab, binding: binding, ground: isActive ? p.page : binding.tint(p))
+                .frame(width: 20, height: 20)
+                .padding(.top, 13)
+        }
         .overlay(alignment: .bottom) {
             if isActive {
                 Button {
@@ -283,6 +292,10 @@ private struct RailItem: View {
         }
         .buttonStyle(.plain)
         .pointerLift()
+        .overlay(alignment: .topLeading) {
+            TabSoundBadge(tab: tab, binding: binding, ground: isActive ? p.page : binding.deep(p))
+                .frame(width: 44, height: 44)
+        }
         .tabDragSource(tab)
         .contextMenu { TabMenu(tab: tab) }
         .accessibilityLabel(tab.accessibleName)
