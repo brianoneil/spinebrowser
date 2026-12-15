@@ -40,7 +40,8 @@ final class SyncService {
 
     init(library: Library) {
         self.library = library
-        coordinator = SyncCoordinator(deviceID: Self.deviceID, ledger: SyncLedgerFile.load())
+        // A private window's library never syncs: no ledger read, and `setActive` refuses to start.
+        coordinator = SyncCoordinator(deviceID: Self.deviceID, ledger: library.isPrivate ? SyncLedger() : SyncLedgerFile.load())
         coordinator.localState = { [unowned self] in self.localState() }
         coordinator.onRemoteChange = { [unowned self] change in self.remoteChanged(change) }
         coordinator.onLedgerChange = { [unowned self] in self.scheduleLedgerSave() }
@@ -52,7 +53,7 @@ final class SyncService {
     /// Runs sync while it's wanted and paid for; stops it otherwise. Safe to call often.
     func setActive(_ active: Bool) {
         if active {
-            guard transport == nil else { return }
+            guard transport == nil, !library.isPrivate else { return }
             // Whatever changed while sync was off goes into the ledger before the first fetch.
             coordinator.localStateChanged(localState())
             let transport = CloudKitTransport(containerIdentifier: Self.containerID, coordinator: coordinator)
@@ -194,6 +195,7 @@ final class SyncService {
     }
 
     func saveLedgerNow() {
+        guard !library.isPrivate else { return }
         ledgerSave?.cancel()
         SyncLedgerFile.save(coordinator.ledger)
     }
