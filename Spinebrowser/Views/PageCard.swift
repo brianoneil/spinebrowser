@@ -173,8 +173,6 @@ struct URLPill: View {
     @State private var ignoreTapsUntil = Date.distantPast
     /// The Mac's pointer is resting on the pill, so it unfurls to show where on the site you are.
     @State private var hovering = false
-    /// Just after Copy link, the pill says so.
-    @State private var copied = false
 
     var body: some View {
         let runtime = store.runtime[tab.id]
@@ -190,6 +188,8 @@ struct URLPill: View {
         let unfurled = Platform.isMac && hovering
         let path = url.map { $0.path(percentEncoded: false) }.flatMap { $0.count > 1 ? $0 : nil }
             .map { $0.count > 40 ? $0.prefix(39) + "…" : $0 }
+        // Just after Copy Link, the pill says so.
+        let copied = store.copyNotice?.text
         HStack(spacing: 0) {
         Button {
             guard !isDragging, Date.now >= ignoreTapsUntil else { return }
@@ -214,8 +214,8 @@ struct URLPill: View {
                     // Madder always comes with a word.
                     Text("Not secure").font(Typeface.footnoteStrong).foregroundStyle(p.danger)
                 }
-                if copied {
-                    Text("Link copied")
+                if let copied {
+                    Text(copied)
                         .font(Typeface.footnoteStrong)
                         .foregroundStyle(p.accent)
                         .lineLimit(1)
@@ -300,15 +300,9 @@ struct URLPill: View {
         )
         .contextMenu {
             Button("Reload", systemImage: "arrow.clockwise") { store.engine.reload(tab.id) }
-            if let url {
-                Button("Copy link", systemImage: "link") {
-                    Clipboard.copy(url)
-                    copied = true
-                    Task {
-                        try? await Task.sleep(for: .seconds(1.4))
-                        copied = false
-                    }
-                }
+            if url != nil {
+                Button("Copy link", systemImage: "link") { store.copyLink(of: tab) }
+                Button("Copy link as Markdown", systemImage: "link.badge.plus") { store.copyLink(of: tab, asMarkdown: true) }
             }
         }
         .accessibilityElement(children: .contain)
@@ -354,9 +348,11 @@ struct PairBar: View {
                 store.focus(pane: paneIndex)
                 store.isCommandBarOpen = true
             } label: {
-                Text(host ?? "New tab")
-                    .font(Typeface.footnote)
-                    .foregroundStyle(p.text)
+                // Just after Copy Link, the window it came from says so.
+                let copied = store.copyNotice.flatMap { $0.paneIndex == paneIndex ? $0.text : nil }
+                Text(copied ?? host ?? "New tab")
+                    .font(copied == nil ? Typeface.footnote : Typeface.footnoteStrong)
+                    .foregroundStyle(copied == nil ? p.text : p.accent)
                     .lineLimit(1)
                     .padding(.horizontal, 96)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -420,6 +416,7 @@ struct PairBar: View {
         .frame(height: 44)
         .background(space.binding.tint(p))
         .animation(.easeOut(duration: 0.15), value: store.drag)
+        .animation(.easeOut(duration: 0.2), value: store.copyNotice)
     }
 }
 

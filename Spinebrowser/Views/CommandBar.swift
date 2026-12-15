@@ -288,6 +288,8 @@ struct CommandResult: Identifiable {
         case routeLinks(host: String, spaceID: UUID)
         /// A typed `javascript:` address, offered as a bookmarklet to keep. Never run from here.
         case keepBookmarklet(String)
+        /// Copy Link, Duplicate and the way back to a saved address. See TabActions.
+        case tabAction(TabAction)
     }
 
     let id: String
@@ -738,6 +740,7 @@ enum CommandModel {
         commands.append(CommandResult(
             id: "archive-today", kind: .archiveToday, title: "Archive all Today tabs", symbol: "archivebox"
         ))
+        commands += TabActions.commands(in: store)
         commands.append(CommandResult(id: "archive", kind: .showArchive, title: "Show the archive", symbol: "clock"))
         commands.append(CommandResult(id: "settings", kind: .showSettings, title: "Settings", symbol: "slider.horizontal.3"))
         commands.append(CommandResult(
@@ -818,6 +821,7 @@ enum CommandModel {
         case .newFolder: store.newFolder()
         case .routeLinks(let host, let spaceID): store.library.addLinkRule(match: host, spaceID: spaceID)
         case .keepBookmarklet(let address): store.keepBookmarklet(address)
+        case .tabAction(let action): TabActions.run(action, in: store)
         }
     }
 

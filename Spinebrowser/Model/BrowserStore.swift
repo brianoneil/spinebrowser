@@ -63,6 +63,8 @@ final class BrowserStore {
     private(set) var folderArrivals: [UUID: Int] = [:]
     /// How many times each bookmarklet has run here, so its icon can pulse. Set by `runBookmarklet`.
     var bookmarkletRuns: [UUID: Int] = [:]
+    /// What the address says for a moment after a link is copied. Set by `copyLink`.
+    var copyNotice: CopyNotice?
     /// Bumps each time a line lands where it was dropped in Pinned or Essentials, for a light tap.
     private(set) var landings = 0
     var isArchiveOpen = false

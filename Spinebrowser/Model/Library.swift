@@ -903,6 +903,21 @@ final class Library {
         shelveTogether(today(in: spaceID).filter { !shown.contains($0.id) })
     }
 
+    /// Shelves these Today tabs together, as the countdown would. A tab on screen in any window stays.
+    func archiveToday(_ tabIDs: Set<UUID>) {
+        let shown = shownTabIDs
+        shelveTogether(tabs.filter { tabIDs.contains($0.id) && $0.tier == .today && !shown.contains($0.id) })
+    }
+
+    /// Moves a Today tab to sit right below another Today tab of its Space.
+    func placeToday(_ tabID: UUID, below anchorID: UUID) {
+        guard let from = tabs.firstIndex(where: { $0.id == tabID }), tabs[from].tier == .today,
+              let anchor = tab(id: anchorID), anchor.tier == .today, anchor.spaceID == tabs[from].spaceID else { return }
+        let tab = tabs.remove(at: from)
+        tabs.insert(tab, at: (tabs.firstIndex { $0.id == anchorID }).map { $0 + 1 } ?? tabs.count)
+        scheduleSave()
+    }
+
     /// The signature moment: rows learn they're shelving first, so they leave with the tilt,
     /// then go together half a second later.
     private func shelveTogether(_ leaving: [BrowserTab]) {
