@@ -1063,6 +1063,7 @@ final class Library {
             // Pages on screen reload so the change shows at once; the rest pick it up on their next load.
             engine.setContentBlocking(next.blocksTrackers, reloading: Array(shownTabIDs))
         }
+        WebInspector.set(next.allowsWebInspector)
         scheduleSave()
     }
 

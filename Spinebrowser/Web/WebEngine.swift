@@ -57,6 +57,7 @@ final class WebEngine: NSObject {
         configuration.allowsInlineMediaPlayback = true
         #endif
         blocker = ContentBlocker(controller: configuration.userContentController, enabled: library.settings.blocksTrackers)
+        WebInspector.set(library.settings.allowsWebInspector)
         // Pages report when a drag of theirs starts and ends, so the other window can offer a drop zone.
         configuration.userContentController.addUserScript(
             WKUserScript(source: Self.dragScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
@@ -366,7 +367,7 @@ final class WebEngine: NSObject {
     }
 
     private func makeTabView(configuration: WKWebViewConfiguration, tabID: UUID, profileID: UUID?) -> WKWebView {
-        let view = WKWebView(frame: .zero, configuration: configuration)
+        let view = PageWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
         view.uiDelegate = self
         view.allowsBackForwardNavigationGestures = true
@@ -475,7 +476,7 @@ final class WebEngine: NSObject {
         if let existing = glanceViews[glance.id] { return existing }
         let source = glance.sourceTabID.flatMap { library?.tab(id: $0) }
         let profileID = source.flatMap { library?.profileID(for: $0) }
-        let view = WKWebView(frame: .zero, configuration: pageConfiguration(for: profileID))
+        let view = PageWebView(frame: .zero, configuration: pageConfiguration(for: profileID))
         glanceProfiles.updateValue(profileID, forKey: glance.id)
         view.navigationDelegate = self
         view.uiDelegate = self
