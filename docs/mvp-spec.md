@@ -230,7 +230,7 @@ The same browser, minus the fold. Everything above holds on iPad; this is what c
 
 | Menu | Command | Shortcut |
 |---|---|---|
-| File | New Tab · New Window | ⌘T · ⌘N |
+| File | New Tab · New Window · New Private Window | ⌘T · ⌘N · ⇧⌘N |
 | View | Change the Spine · Reload · Zoom In · Zoom Out · Actual Size · Show Reader | ⌃⌘S · ⌘R · ⌘+ · ⌘− · ⌘0 · ⇧⌘R |
 | History | Back · Forward · Show the Archive | ⌘[ · ⌘] · ⌘Y |
 | Tabs | Search or Command · Reopen Closed Tab · Close Tab | ⌘L · ⇧⌘T · ⌘W |
@@ -400,6 +400,40 @@ One sheet brings an Arc browser over: Spaces, Favorites, Pinned tabs and folders
 - **Running it twice is safe.** ArcImport.json, beside the rest of Spine's state, remembers what each Arc Space, folder, tab, archived tab and rule became. A second run adds only what's new in Arc. Something you deleted or moved after an import never comes back, and a Space you deleted stays out of the list.
 - **Profiles.** A new Space that was on one of Arc's other profiles gets a Spine profile of the same name, made if it isn't there, so its sign-ins stay apart here as they did. Arc's default profile is Main. Sign-ins themselves don't come over.
 - Design: Paper page **Coming from Arc**, board "Import — Bring in from Arc".
+
+### 4.25 Private windows
+
+A window that keeps nothing. Use it to sign in to a second account, shop for a gift, or look something up without it joining your history. Close it and it's gone. Arc calls this Incognito.
+
+- **Opening one.** **New Private Window** (⇧⌘N) sits beside New Window in the File menu and in the command bar: type "private", or "incognito". On the Mac and iPad it opens a second window. An iPhone shows one window at a time, so there the private window takes the ordinary window's place. The ordinary window waits behind it exactly as it was: same tabs, same Pair, same Spine.
+- **It keeps nothing.** Its pages run on a data store that lives in memory. Each private window has its own, no other window shares it, and it goes when the window closes. Two private windows don't share sign-ins either.
+
+  | An ordinary window leaves | A private window |
+  |---|---|
+  | Cookies, sign-ins, local storage, caches | In memory only, gone on close |
+  | History | Records nothing |
+  | The Archive | Shelves nothing. Its tabs have no countdown |
+  | Saved tabs and window layout | Saves nothing. It doesn't come back after a quit, and the system doesn't restore it |
+  | Closed tabs for ⇧⌘T | ⇧⌘T works while the window is open, then forgets |
+  | The favicon cache | Icons stay in memory, fetched without the app's shared cache or cookies |
+  | Open tabs on your other devices, history in iCloud | Publishes nothing |
+  | The app switcher's picture of the window (iPhone, iPad) | Graphite cloth and the word Private |
+
+- **One list in the Spine.** A **Private** header, then **Open tabs**. No Essentials, no Pinned, no folders, no Spaces to switch. Sidebar, Spines, Rail and Hidden all work, and the window keeps its own Spine width. A tab's menu offers Rename, the Pair and Close.
+- **The command bar searches, goes and switches.** It searches the web, goes to addresses and switches among the window's own tabs. It offers Reader, Rename tab, the Pair, New tab, the Spine's widths and the private-window commands. Pinning, moving, archiving, Settings, the import, extensions, Spaces and folders are left out.
+- **It suggests nothing from your history.** History belongs to a Space and a private window is in none. People open one to keep things apart, often with someone else looking at the screen. So Frequent, Recent, History and tabs on your other devices stay out of its command bar.
+- **The Pair, Glance and Reader work.** A Glance uses the window's data store. Reader pages get a cookie-free store of their own, shared with no other window's Reader.
+- **Extensions are off.** No content scripts, no buttons. An extension never learns a private window exists.
+- **Links from other apps never open in it.** Neither do Handoff pages, and link rules route as they always do: to an ordinary window. On the Mac and iPad the link goes to an ordinary window, and opens one if none is open. On iPhone the ordinary window comes forward with the link and the private window waits behind it. **Back to the Private Window** in the command bar returns to it, tabs as you left them.
+- **Nothing crosses the line.** A tab or link dragged out of a private window can't be dropped on an ordinary one, and the other way round. The drop is refused.
+- **It says what it is.** A private window wears graphite cloth whatever your Spaces wear. The Spine's header reads Private. A **PRIVATE** mark sits in the address pill on iPhone and the Mac, and in the iPad's bar, so the window still says so with the Spine hidden. Each window of a Pair names it in its bar. A blank tab reads "A private page" and says what the window keeps. The Mac's window is titled Private.
+- **Closing it.** Close the window, press the × in the Spine's header, or pick **Close the Private Window** in the command bar. Its tabs close and its data store goes. Nothing asks first, and nothing brings it back. On iPhone the ordinary window returns as it was.
+- **Downloads stay.** A file you download from a private window is yours: it lands in Downloads and stays there.
+- **Settings stay with ordinary windows.** A private window has no Settings, Archive or Space editor. A setting you change in an ordinary window reaches open private windows at once: tracker blocking, theme, search engine, Reader's type. Clear browsing data leaves open private windows alone; closing them clears them.
+- **What it protects against.** People who use this device after you. Your own history, Archive and sync. Sites recognising you from cookies you already had: a private window starts with none.
+- **What it doesn't.** Sites still see your address and can fingerprint your browser. Your network, employer and provider still see where you go. Sign in and the site knows it's you. Downloads stay on disk. Someone looking at the screen sees the page. With "Hide controls while reading" on and the controls swiped away, nothing on screen says Private until they come back.
+- **Free.** Private windows aren't Pro.
+- Design: no Paper board. It's built from parts the design language already has: the graphite binding, the Space header, the tab rows, and the command bar's Space mark for the PRIVATE mark.
 
 ### Explicitly out of MVP
 
