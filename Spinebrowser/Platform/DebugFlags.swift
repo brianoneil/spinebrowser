@@ -115,6 +115,7 @@ extension DebugFlags {
                     store.library.addLinkRule(match: parts[0], spaceID: space.id)
                 }
             case "profiles": await ProfileProbe.run(store, mode: argument)
+            case "history": await HistoryProbe.run(store, argument)
             case "import": await ArcImportDebug.run(folder: ArcImportDebug.folder(argument), store: store)
             case "import-sheet":
                 let parts = argument.split(separator: ">", maxSplits: 1).map(String.init)

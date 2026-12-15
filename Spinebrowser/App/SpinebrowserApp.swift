@@ -155,6 +155,11 @@ struct RootView: View {
                 .environment(store)
                 .environment(\.palette, palette)
         }
+        .sheet(isPresented: $store.isHistoryOpen) {
+            HistoryView()
+                .environment(store)
+                .environment(\.palette, palette)
+        }
         #if os(macOS)
         .sheet(isPresented: $store.isSettingsOpen) {
             SettingsView()
