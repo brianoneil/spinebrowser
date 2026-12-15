@@ -127,8 +127,10 @@ final class DownloadStore: NSObject {
         let address = request?.url
         let isWeb = ["http", "https"].contains(address?.scheme?.lowercased() ?? "")
         let source = isWeb ? address : nil
+        // Only a guess until the destination is decided. A bare host has no name to offer.
+        let guess = source?.lastPathComponent ?? ""
         var item = DownloadItem(
-            fileName: DownloadNaming.clean(source?.lastPathComponent ?? ""),
+            fileName: DownloadNaming.clean(guess == "/" ? "" : guess),
             sourceURL: source,
             site: DownloadItem.site(of: source) ?? DownloadItem.site(of: webView?.url)
         )
