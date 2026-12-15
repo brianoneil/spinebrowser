@@ -210,6 +210,7 @@ The habits you set once. Settings take the inner display: the Spine and the page
 | Privacy | **Clear browsing data…** | — | Madder, behind a confirmation. Clears what §4.8 lists, then says so in place: "Cleared. Sites will ask you to sign in again." |
 | Pro | **Get Spine Pro…** · **Restore purchases** | — | Shown to free customers. Get Spine Pro opens the RevenueCat paywall, and its footnote quotes the store's own prices. Restore brings back a purchase made with the same Apple Account and says so in place when it finds none. |
 | Pro | **Spine Pro** · **Manage purchase…** | — | Shown to paid customers. Spine Pro reads Active with the renewal or end date, or "Yours for life." Manage purchase opens RevenueCat's Customer Center (on Mac, the App Store's subscription page). |
+| Developer | **Web Inspector** | Off | Opens every page to WebKit's Web Inspector (§4.26). The footnote says where to find it: Safari's Develop menu on a connected Mac, and on the Mac, Inspect Element in the page's right-click menu, with ⌥ for links. |
 | About | **Version** · **Your data** | — | Marketing version and build. Your data is on this phone (on iPad, this iPad; on Mac, this Mac), with no accounts and no telemetry. |
 
 - Settings persist with the rest of local state. Every setting decodes with a default, so a setting added later never wipes saved tabs.
@@ -400,6 +401,22 @@ One sheet brings an Arc browser over: Spaces, Favorites, Pinned tabs and folders
 - **Running it twice is safe.** ArcImport.json, beside the rest of Spine's state, remembers what each Arc Space, folder, tab, archived tab and rule became. A second run adds only what's new in Arc. Something you deleted or moved after an import never comes back, and a Space you deleted stays out of the list.
 - **Profiles.** A new Space that was on one of Arc's other profiles gets a Spine profile of the same name, made if it isn't there, so its sign-ins stay apart here as they did. Arc's default profile is Main. Sign-ins themselves don't come over.
 - Design: Paper page **Coming from Arc**, board "Import — Bring in from Arc".
+
+### 4.26 Web Inspector
+
+For people who build for the web: Spine's pages open to WebKit's Web Inspector. One switch, off by default.
+
+- **The switch.** Settings ▸ **Developer** ▸ **Web Inspector**, in a section of its own above About. It persists with the other settings.
+- **What it reaches.** Every page: tabs, both sides of a Pair, Glance cards and Reader. Pages already open change at once, with no reload, and new ones start that way. Turn it off and they all close to the inspector again. Extensions keep their own rules.
+- **iPhone and iPad.** Pages show in Safari's Develop menu on a Mac the device is connected to. That's the whole feature there, and the row says so. Apple asks for two more switches: the Develop menu in Safari on the Mac (Safari ▸ Settings ▸ Advanced), and Web Inspector on the device (Settings ▸ Apps ▸ Safari ▸ Advanced).
+- **Mac.** Pages show in Safari's Develop menu too. The page's right-click menu ends with **Inspect Element**, which opens WebKit's own inspector on what you clicked.
+- **Links.** A right-click on a link is still a Glance (§4.6). Hold ⌥ and right-click, and the menu is Inspect Element alone. ⌥-right-click does the same anywhere on the page, even where a site puts up a menu of its own.
+- **The inspector stays with its page.** It docks below the page it inspects. Switch tabs and it leaves with the page; come back and it's there. An inspector that's open when you turn the switch off stays until you close it.
+- **Off is the browser as it was.** No Inspect Element, and ⌥-right-click on a link is a Glance like any other.
+- **No menu command.** WebKit has no public way to open the inspector from a command, so there's no Show Web Inspector item and ⌥⌘I stays free. Inspect Element is the way in.
+- **Not here.** View Source, a console of Spine's own, user-agent switching and per-site developer modes.
+- **How.** Each page view's `isInspectable` follows the switch. On the Mac, Inspect Element comes from WebKit's `developerExtrasEnabled` preference, set by key-value coding, and a message handler that exists only while the switch is on tells the page's script to let ⌥-right-click through.
+- Design: no Paper board. The row is a Settings switch like the others.
 
 ### Explicitly out of MVP
 
