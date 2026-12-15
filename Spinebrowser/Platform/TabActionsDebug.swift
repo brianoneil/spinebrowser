@@ -10,6 +10,7 @@ import AppKit
 /// - duplicate:Tab, archive-others:Tab, archive-below:Tab, archive-today.
 /// - back-to-saved:Tab, send-pinned-back.
 /// - open:address (in the focused tab), new-tab:address, keep:address (pins it), pin:Tab, essential:Tab.
+/// - pair:Tab: opens a Pair with that tab across from the one on screen.
 /// - command:words: runs the first tab action the command bar offers for those words.
 /// - menu:Title: picks that item from the Mac's menu bar, if it's enabled.
 /// - dump-tabs:path, dump-copied:path, dump-menu:path: write what the app holds to a file.
@@ -22,7 +23,7 @@ enum TabActionsDebug {
 
     static let steps: Set<String> = [
         "copy-link", "copy-markdown", "duplicate", "archive-others", "archive-below", "archive-today",
-        "back-to-saved", "send-pinned-back", "open", "new-tab", "keep", "pin", "essential", "command", "menu",
+        "back-to-saved", "send-pinned-back", "open", "new-tab", "keep", "pin", "essential", "pair", "command", "menu",
         "dump-tabs", "dump-copied", "dump-menu",
     ]
 
@@ -45,6 +46,7 @@ enum TabActionsDebug {
         case "new-tab": if let url = URL(string: argument) { store.newTab(url: url) }
         case "keep":
             if let url = URL(string: argument) { store.library.keep(url, as: .pinned, spaceID: store.focusedPane.spaceID) }
+        case "pair": if let tab = tab(argument) { store.openPair(with: tab.id) }
         case "pin": if let tab = tab(argument) { store.setTier(.pinned, for: tab.id) }
         case "essential": if let tab = tab(argument) { store.setTier(.essential, for: tab.id) }
         case "command":
