@@ -61,6 +61,7 @@ extension DebugFlags {
     ///   import-sheet (start, found or done>an Arc folder: the import sheet on that moment),
     ///   inspector (on, off, log, menu:link, menu:page, menu:alt-link, menu:alt-page; see InspectorProbe).
     ///   Tab actions (copy-link, duplicate, archive-others, back-to-saved, dump-tabs…): see TabActionsDebug.
+    ///   downloads and download-* (see DownloadsDebug).
     @MainActor
     static func stage(_ store: BrowserStore) async {
         if let state = value("SPINE_SPINE").flatMap(SpineState.init(rawValue:)) { store.setSpine(state) }
@@ -125,6 +126,7 @@ extension DebugFlags {
                 ArcImportDebug.pending = (parts[0], ArcImportDebug.folder(parts.count > 1 ? parts[1] : "arc-import-test"))
                 store.isImportOpen = true
             case let name where TabActionsDebug.steps.contains(name): TabActionsDebug.run(name, argument, store: store)
+            case let name where name.hasPrefix("download"): DownloadsDebug.run(name, argument, in: store)
             default: break
             }
         }

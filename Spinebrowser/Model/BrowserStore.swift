@@ -70,6 +70,7 @@ final class BrowserStore {
     var isArchiveOpen = false
     /// The History view: every page visited, by day.
     var isHistoryOpen = false
+    var isDownloadsOpen = false
     /// The space being named and bound, if its sheet is up.
     var editingSpaceID: UUID?
     var isSettingsOpen = false

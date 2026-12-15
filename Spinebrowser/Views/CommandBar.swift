@@ -276,6 +276,7 @@ struct CommandResult: Identifiable {
         case archiveToday
         case showArchive
         case showHistory
+        case showDownloads
         case showSettings
         case importFromArc
         case findExtensions
@@ -747,6 +748,7 @@ enum CommandModel {
             id: "history", kind: .showHistory, title: "Show history", subtitle: "Every page you've visited, by day",
             symbol: "clock.arrow.circlepath"
         ))
+        commands.append(CommandResult(id: "downloads", kind: .showDownloads, title: "Show downloads", symbol: "arrow.down.circle"))
         commands.append(CommandResult(id: "settings", kind: .showSettings, title: "Settings", symbol: "slider.horizontal.3"))
         commands.append(CommandResult(
             id: "import-arc", kind: .importFromArc, title: "Bring in from Arc", subtitle: "Spaces, tabs and history",
@@ -815,6 +817,7 @@ enum CommandModel {
         case .archiveToday: store.archiveAllToday()
         case .showArchive: store.isArchiveOpen = true
         case .showHistory: store.showHistory()
+        case .showDownloads: store.showDownloads()
         case .showSettings: store.isSettingsOpen = true
         case .importFromArc: store.isImportOpen = true
         case .findExtensions: store.newTab(url: ChromeWebStore.home)

@@ -57,6 +57,9 @@ struct BrowserCommands: Commands {
             Button("Show the Archive") { store?.isArchiveOpen = true }
                 .keyboardShortcut("y", modifiers: [.command, .shift])
                 .disabled(store == nil)
+            Button("Downloads") { store?.showDownloads() }
+                .keyboardShortcut("j", modifiers: [.command, .shift])
+                .disabled(store == nil)
         }
 
         CommandMenu("Tabs") {
