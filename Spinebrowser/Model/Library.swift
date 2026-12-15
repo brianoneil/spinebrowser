@@ -65,6 +65,8 @@ final class Library {
     /// Chrome extensions and the WebKit controller that runs them. Its own list is observed.
     @ObservationIgnored private(set) lazy var extensions = ExtensionStore(library: self)
     let favicons = FaviconStore()
+    /// Every download, running and finished. One list for the app, whichever window started it.
+    let downloads = DownloadStore()
     /// Pro sync through iCloud. Idle until it's switched on.
     @ObservationIgnored private(set) lazy var sync = SyncService(library: self)
 

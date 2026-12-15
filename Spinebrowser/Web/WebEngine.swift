@@ -10,7 +10,7 @@ import os
 /// reloads and scroll, form input and in-flight loads survive.
 @MainActor
 final class WebEngine: NSObject {
-    private weak var library: Library?
+    private(set) weak var library: Library?
     private var views: [UUID: WKWebView] = [:]
     private var observers: [UUID: [NSKeyValueObservation]] = [:]
     /// Navigation state for tabs unloaded to save memory; restored on activation.
@@ -646,6 +646,8 @@ extension WebEngine: WKNavigationDelegate {
             let wanted = ChromeWebStore.isStore(url) ? ChromeWebStore.desktopUserAgent : nil
             if webView.customUserAgent != wanted { webView.customUserAgent = wanted }
         }
+        // A link with the download attribute saves its file instead of showing it.
+        if navigationAction.shouldPerformDownload, Self.isPage(url) { return .download }
         if navigationAction.navigationType == .linkActivated, navigationAction.targetFrame?.isMainFrame ?? false,
            let tabID = glancesOffSite(url, from: webView) {
             library?.peek(url, from: tabID, origin: WebContainerView.recentPress)
@@ -900,48 +902,6 @@ extension WebEngine {
         operation.showsPrintPanel = true
         operation.showsProgressPanel = true
         operation.run()
-    }
-}
-
-extension WebEngine: WKDownloadDelegate {
-    /// Downloads land in Downloads, with a numbered name when one is already there.
-    func download(
-        _ download: WKDownload,
-        decideDestinationUsing response: URLResponse,
-        suggestedFilename: String
-    ) async -> URL? {
-        let folder = ProcessInfo.processInfo.environment["SPINE_DOWNLOAD_DIR"]
-            .map { URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let base = (suggestedFilename as NSString).deletingPathExtension
-        let ext = (suggestedFilename as NSString).pathExtension
-        var candidate = folder.appendingPathComponent(suggestedFilename)
-        var index = 1
-        while FileManager.default.fileExists(atPath: candidate.path) {
-            let name = ext.isEmpty ? "\(base) \(index)" : "\(base) \(index).\(ext)"
-            candidate = folder.appendingPathComponent(name)
-            index += 1
-        }
-        return candidate
-    }
-
-    func downloadDidFinish(_ download: WKDownload) {}
-    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {}
-}
-
-extension WebEngine {
-    /// A file the page can't show is a download, not an error page.
-    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
-        navigationResponse.canShowMIMEType ? .allow : .download
-    }
-
-    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
-        download.delegate = self
-    }
-
-    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
-        download.delegate = self
     }
 }
 #endif
