@@ -201,6 +201,7 @@ The habits you set once. Settings take the inner display: the Spine and the page
 |---|---|---|---|
 | Tabs | **Archive Today tabs after** 6h · 12h · 24h · Never | 12h | Sets the auto-archive timer (§4.2). A shorter time shelves anything already past it straight away. A copper line under it counts down to the next shelving; Never says Today tabs stay until you close them. |
 | Tabs | **Unload idle tabs** | On | Off keeps every tab's web view in memory. |
+| Tabs | **Take video with you** | On | Switch away from a tab whose video is playing and the video moves to Picture in Picture; come back and it goes home (§4.23). iPhone and iPad only. |
 | Appearance | **Theme** Match system · Day · Night | Match system | Day and Night override the system appearance for the whole app, web content included. |
 | Appearance | **True black at night** (Pro) | Off | At night the desk goes #000. Disabled while the theme is Day. Free, the row wears a Pro mark and the switch opens the paywall; a purchase made there turns it on. If Pro lapses, the desk returns to its night tone and the setting stays saved. |
 | Search | **Search with** DuckDuckGo · Google · Bing · Kagi · Ecosia · Perplexity · Custom | DuckDuckGo | Picks the engine for anything typed in the command bar that isn't an address. The row is a menu, since seven choices don't fit a segmented control. Custom opens a field for your own address, with a footnote: "%s stands for what you type." Until the address works, the footnote says so and Spine searches with DuckDuckGo. |
@@ -400,6 +401,23 @@ One sheet brings an Arc browser over: Spaces, Favorites, Pinned tabs and folders
 - **Running it twice is safe.** ArcImport.json, beside the rest of Spine's state, remembers what each Arc Space, folder, tab, archived tab and rule became. A second run adds only what's new in Arc. Something you deleted or moved after an import never comes back, and a Space you deleted stays out of the list.
 - **Profiles.** A new Space that was on one of Arc's other profiles gets a Spine profile of the same name, made if it isn't there, so its sign-ins stay apart here as they did. Arc's default profile is Main. Sign-ins themselves don't come over.
 - Design: Paper page **Coming from Arc**, board "Import — Bring in from Arc".
+
+### 4.23 Sound and Picture in Picture
+
+A tab that's making noise says so, and one click quiets it. On iPhone and iPad, a video you're watching follows you when you switch tabs.
+
+- **The speaker.** A tab playing sound wears a speaker wherever it shows: at the end of its row in the Sidebar and in a folder's card, and as a badge on the favicon's lower corner in Essentials, Spines, the Rail and each half of a Pair. Nothing moves to make room. A row's title gives up 28pt at its end; the badge sits on the icon. Tabs you aren't looking at wear it too.
+- **What counts as sound.** An `<audio>` or `<video>` that is playing, with its volume up, an audio track, and no mute from its page. A muted video that plays itself and a clip with no audio track don't count. Frames count, same-site or not, and so does an `Audio` a script plays without ever adding it to the page.
+- **Mute.** Click or tap the speaker and the tab goes quiet. The mark becomes a struck speaker, and stays for as long as the tab is muted and its page has media, playing or paused. Click it again to hear the tab. **Mute tab** and **Unmute tab** are also in the tab's menu, in the Tabs menu as **Mute Tab** (no shortcut), and in the command bar, where the command leads while the tab is playing.
+- **A mute holds.** It covers every frame, media that starts later, and every page the tab goes on to. It ends when you unmute, close the tab or quit. Mutes aren't saved.
+- **The page doesn't see it.** A muted tab's page still reads its own `muted` as it set it, so a site's player doesn't show the mute, save it or fight it. Unmute, and each element goes back to what its page last asked for.
+- **Picture in Picture** (iPhone and iPad). Tabs ▸ **Picture in Picture** (no shortcut), the tab's menu and the command bar send the page's main video to the system's Picture in Picture window, and bring it back. The main video is the one that's playing; between two, the larger. The command shows when the page has a video with a picture.
+- **Take video with you.** On by default (§4.11). Switch away from a tab whose video is playing and the video moves to Picture in Picture. Come back and it goes home. The video stays put when it's paused, when the page only has audio, when the video is silent or muted by its page, and when the tab is still on screen as the other side of a Pair or in another window. A video you sent out yourself stays out when you come back.
+- **A playing tab keeps its page.** A tab that's playing, or whose video is out, doesn't unload at 30 minutes (§4.2).
+- **The Mac has the speaker and mute, and no Picture in Picture.** WebKit keeps Picture in Picture off in a Mac app's web views, and the switch isn't public API. The menu item, the command and the setting don't show there.
+- **How it knows.** WebKit's public API reports none of this per tab, so each page reports it. A script in every frame watches the page's media elements and tells the app when something changes. It can't see Web Audio, which makes sound with no media element: a page that plays that way wears no speaker, and a mute doesn't reach it.
+- **Background sound on iPhone and iPad.** The app declares the `audio` background mode, which Picture in Picture needs. With it, a page's sound keeps playing when Spine goes to the background, as it does in Safari.
+- Design: no Paper board yet. The speaker is built from the Spine's row and icon tokens.
 
 ### Explicitly out of MVP
 
