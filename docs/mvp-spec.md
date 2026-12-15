@@ -234,6 +234,7 @@ The same browser, minus the fold. Everything above holds on iPad; this is what c
 | View | Change the Spine · Reload · Zoom In · Zoom Out · Actual Size · Show Reader | ⌃⌘S · ⌘R · ⌘+ · ⌘− · ⌘0 · ⇧⌘R |
 | History | Back · Forward · Show the Archive | ⌘[ · ⌘] · ⌘Y |
 | Tabs | Search or Command · Reopen Closed Tab · Close Tab | ⌘L · ⇧⌘T · ⌘W |
+| Tabs | Copy Link · Copy Link as Markdown · Archive Today Tabs | ⇧⌘C · ⇧⌥⌘C · ⇧⌘K |
 | Tabs | Next Tab · Previous Tab · Tab 1 to 8 · Last Tab | ⌃Tab · ⌃⇧Tab · ⌘1–⌘8 · ⌘9 |
 | Tabs | Pin Tab · Open a Pair · Focus the Other Window · Swap Sides | ⌘D · ⌥⌘P · ⌥⌘→ · ⌥⌘S |
 | Spaces | Each Space by name | ⌃1–⌃9 |
@@ -400,6 +401,28 @@ One sheet brings an Arc browser over: Spaces, Favorites, Pinned tabs and folders
 - **Running it twice is safe.** ArcImport.json, beside the rest of Spine's state, remembers what each Arc Space, folder, tab, archived tab and rule became. A second run adds only what's new in Arc. Something you deleted or moved after an import never comes back, and a Space you deleted stays out of the list.
 - **Profiles.** A new Space that was on one of Arc's other profiles gets a Spine profile of the same name, made if it isn't there, so its sign-ins stay apart here as they did. Arc's default profile is Main. Sign-ins themselves don't come over.
 - Design: Paper page **Coming from Arc**, board "Import — Bring in from Arc".
+
+### 4.21 Tab actions
+
+The small moves you make on a tab a dozen times a day: copy its link, open it twice, clear out Today, send a kept tab back where it belongs. Arc has them, and hands coming from Arc reach for the same keys.
+
+- **Copy Link.** ⇧⌘C copies the address of the tab in the focused window. It's also on every tab's menu, on the address's menu, on a Glance's, and in the command bar. All of them run the same code, so a link copies the same way wherever you ask.
+- **Trackers stay behind.** The copy loses the parameters that only say where a click came from: `utm_…`, `fbclid`, `gclid`, `dclid`, `msclkid`, `mc_eid`, `igshid`, `_hsenc`, `_hsmi`, `mkt_tok` and the other well-known ones. Everything else stays as written, in its order, and so does the `#anchor`. Only the copy is cleaned; the page stays on the address it had.
+- **Copy Link as Markdown.** ⇧⌥⌘C copies `[title](address)`. The title is the one the Spine shows, so a tab you named copies under your name. Square brackets in the title are escaped and round brackets in the address become `%28` and `%29`, so the link parses wherever you paste it.
+- **The address says so.** For a moment the URL pill reads "Link copied" or "Copied as Markdown" in the accent, then goes back to the site's name. A pill that had stepped aside comes back to say it. In a Pair, the bar of the window the link came from says it. VoiceOver speaks it.
+- **Duplicate tab.** On every tab's menu, in the Tabs menu and in the command bar. It opens the address the tab is on as a new Today tab and shows it. A Today tab's copy sits right below it. A Pinned tab's or an Essential's copy lands at the top of Today (for an Essential, in the Space on screen), and the kept tab stays where it is. The copy takes the page's title; a name you gave the original stays with the original.
+- **Archive other Today tabs** and **Archive Today tabs below**, on a Today tab's menu. The first shelves every other Today tab in the Space; the second shelves the ones listed below it. Pinned and Essentials are never touched, and a Pair's partner stays with its tab. The tabs go the way the countdown sends them: rows tilt onto the shelf together, the Today label says how many went, and each waits in the Archive to be reopened.
+  - If the page on screen is one of those going, the tab you asked from takes the window.
+  - A tab on screen in another window stays.
+  - Each item shows only when it has tabs to shelve.
+- **Archive Today Tabs** is ⇧⌘K in the Tabs menu: the command bar's "Archive all Today tabs", with a key. Tabs on screen stay, as before.
+- **Back to the saved address.** A Pinned tab or an Essential keeps the address it was kept at while you browse away in it. **Back to the saved address** loads that address again: on the tab's menu, in the Tabs menu for the tab in the focused window, and in the command bar. The tab's menu and the command bar offer it only once the tab has left that address; the Tabs menu item stays grey until then.
+  - Resting where the saved address redirects to counts as being there. So does moving within the page (its `#anchor`).
+  - Today tabs follow the page, so they have nowhere to go back to.
+- **Send Pinned tabs back.** One command for the Space: every Pinned tab that has wandered, folders included, goes back to its saved address. It's in the command bar, where "reset" finds it too, and in the Tabs menu as **Send Pinned Tabs Back to Their Saved Addresses**. Essentials and other Spaces are left alone. An unloaded tab opens on its saved address the next time you pick it.
+- **Bookmarklets** have no page, so none of this is on their menu.
+- **By touch and by key.** Every action is on a long-press menu or in the command bar on iPhone Duo and iPad, and in the menu bar on iPad and Mac.
+- Design: no board of its own. The menus, the command bar rows and the pill's "Link copied" are the existing components.
 
 ### Explicitly out of MVP
 
