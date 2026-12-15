@@ -18,6 +18,9 @@ final class WebEngine: NSObject {
     /// The navigation loading each tab's own saved address. Only that page's icon may stand in for
     /// the address: a pinned tab you've searched from must keep its own icon.
     private var homeNavigations: [UUID: WKNavigation] = [:]
+    /// Where each tab's saved address led once its page finished, redirects included, beside the
+    /// address that led there. A kept tab resting there hasn't left its saved address.
+    private(set) var homeLandings: [UUID: (home: URL, landed: URL)] = [:]
     /// Live pages peeked at in a Glance, by Glance. They belong to no tab until kept.
     private var glanceViews: [UUID: WKWebView] = [:]
     private var glanceObservers: [UUID: [NSKeyValueObservation]] = [:]
@@ -425,6 +428,7 @@ final class WebEngine: NSObject {
 
     func discard(_ tabID: UUID) {
         parked[tabID] = nil
+        homeLandings[tabID] = nil
         pageProfiles[tabID] = nil
         resumeURLs[tabID] = nil
         release(tabID)
@@ -679,6 +683,7 @@ extension WebEngine: WKNavigationDelegate {
         // redirects included. Anywhere else the tab browses keeps its icon to itself.
         let isHome = navigation != nil && tabID.map { homeNavigations[$0] === navigation } ?? false
         if isHome, let tabID { homeNavigations[tabID] = nil }
+        if isHome, let tabID, let home = library?.tab(id: tabID)?.url { homeLandings[tabID] = (home, pageURL) }
         let aliases = isHome ? [tabID.flatMap { library?.tab(id: $0)?.url?.host() }].compactMap { $0 } : []
         if let tabID {
             // Offer Reader only where there's an article to read.

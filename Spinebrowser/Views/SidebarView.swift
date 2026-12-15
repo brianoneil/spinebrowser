@@ -511,6 +511,7 @@ struct TabMenu: View {
         }
 
         Divider()
+        TabLinkItems(tab: tab)
         if store.isPair {
             Button("Open on the left", systemImage: "rectangle.lefthalf.inset.filled") { store.place(tab.id, inPane: 0) }
             Button("Open on the right", systemImage: "rectangle.righthalf.inset.filled") { store.place(tab.id, inPane: 1) }
@@ -519,6 +520,7 @@ struct TabMenu: View {
         }
 
         Divider()
+        TabArchiveItems(tab: tab)
         Button("Close tab", systemImage: "xmark", role: .destructive) { store.close(tab.id) }
     }
 }

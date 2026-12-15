@@ -66,6 +66,7 @@ struct BrowserCommands: Commands {
             Button("Close Tab") { closeTab() }
                 .keyboardShortcut("w")
                 .disabled(!canCloseTab)
+            TabActions.menuItems(for: store)
             Divider()
             Button("Next Tab") { store?.stepTab(by: 1) }
                 .keyboardShortcut(.tab, modifiers: .control)

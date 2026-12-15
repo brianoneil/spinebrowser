@@ -149,6 +149,9 @@ enum Clipboard {
         let board = NSPasteboard.general
         board.clearContents()
         board.writeObjects([url as NSURL])
+        // As text too, so the link pastes into fields that only take text.
+        board.addTypes([.string], owner: nil)
+        board.setString(url.absoluteString, forType: .string)
         #else
         UIPasteboard.general.url = url
         #endif

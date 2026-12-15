@@ -59,6 +59,7 @@ extension DebugFlags {
     ///   profiles (see ProfileProbe; profiles:leave and profiles:check test a quit mid-removal),
     ///   import (an Arc folder, brought in with the preview's starting choices),
     ///   import-sheet (start, found or done>an Arc folder: the import sheet on that moment).
+    ///   Tab actions (copy-link, duplicate, archive-others, back-to-saved, dump-tabs…): see TabActionsDebug.
     @MainActor
     static func stage(_ store: BrowserStore) async {
         if let state = value("SPINE_SPINE").flatMap(SpineState.init(rawValue:)) { store.setSpine(state) }
@@ -120,6 +121,7 @@ extension DebugFlags {
                 let parts = argument.split(separator: ">", maxSplits: 1).map(String.init)
                 ArcImportDebug.pending = (parts[0], ArcImportDebug.folder(parts.count > 1 ? parts[1] : "arc-import-test"))
                 store.isImportOpen = true
+            case let name where TabActionsDebug.steps.contains(name): TabActionsDebug.run(name, argument, store: store)
             default: break
             }
         }
