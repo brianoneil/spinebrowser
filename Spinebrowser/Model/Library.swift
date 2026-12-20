@@ -73,14 +73,16 @@ final class Library {
     /// Chrome extensions and the WebKit controller that runs them. Its own list is observed.
     @ObservationIgnored private(set) lazy var extensions = ExtensionStore(library: self)
     let favicons = FaviconStore()
-    /// Every download, running and finished. One list for the app, whichever window started it.
-    let downloads = DownloadStore()
+    /// Every download, running and finished. One list for the app, whichever ordinary window started it.
+    /// A private window has a list of its own that is never saved.
+    let downloads: DownloadStore
     /// What each tab is playing, which are muted, and whose video is in Picture in Picture.
     @ObservationIgnored private(set) lazy var media = MediaCenter(library: self)
     /// Pro sync through iCloud. Idle until it's switched on.
     @ObservationIgnored private(set) lazy var sync = SyncService(library: self)
 
     init() {
+        downloads = DownloadStore()
         if let snapshot = Persistence.load() {
             apply(snapshot)
         } else {
@@ -98,6 +100,7 @@ final class Library {
     /// A private window's library: one Space, no tabs, and nothing read from disk or written to it.
     /// Its engine, made on first use, runs every page on a data store of its own that is never saved.
     init(privateOver ordinary: Library) {
+        downloads = DownloadStore(persists: false)
         isPrivate = true
         self.ordinary = ordinary
         history = History()

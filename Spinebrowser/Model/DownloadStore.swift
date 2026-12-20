@@ -105,8 +105,13 @@ final class DownloadStore: NSObject {
     private static let log = Logger(subsystem: "Spinebrowser", category: "Downloads")
     #endif
 
-    override init() {
-        let saved = DownloadsPersistence.load()
+    /// Whether the list is read from and written to disk. A private window's store keeps its list
+    /// in memory: what it downloaded is a file the person asked for, and nothing else of it is kept.
+    private let persists: Bool
+
+    init(persists: Bool = true) {
+        self.persists = persists
+        let saved = persists ? DownloadsPersistence.load() : []
         // A download cut off by a quit is news the next time the app opens.
         unseenFailures = saved.filter(\.isRunning).count
         list = DownloadList(restoring: saved)
@@ -313,6 +318,7 @@ final class DownloadStore: NSObject {
     }
 
     private func save() {
+        guard persists else { return }
         DownloadsPersistence.save(list.saved)
     }
 

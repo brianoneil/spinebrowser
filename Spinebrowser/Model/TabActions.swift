@@ -97,6 +97,8 @@ extension BrowserStore {
 extension BrowserStore {
     /// Whether ⇧⌘K has anything to shelve: a Today tab in this Space that no window shows.
     var canArchiveToday: Bool {
+        // A private window shelves nothing: its tabs have no Archive to go to.
+        guard !isPrivate else { return false }
         let shown = library.shownTabIDs
         return today(in: focusedPane.spaceID).contains { !shown.contains($0.id) }
     }

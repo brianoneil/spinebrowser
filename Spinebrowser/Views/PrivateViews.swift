@@ -326,6 +326,9 @@ struct PrivateTabMenu: View {
             Button("Open in a Pair", systemImage: "rectangle.split.2x1") { store.openPair(with: tab.id) }
         }
         Divider()
+        TabLinkItems(tab: tab)
+        TabMediaMenu(tab: tab)
+        Divider()
         Button("Close tab", systemImage: "xmark", role: .destructive) { store.close(tab.id) }
     }
 }
