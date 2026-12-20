@@ -11,10 +11,13 @@ extension FocusedValues {
 /// The menu bar and its shortcuts. On iPad they show in the menu bar and when you hold ⌘;
 /// the same commands carry over to the Mac.
 struct BrowserCommands: Commands {
+    /// What every window shares, for commands that work with no window open.
+    var library: Library?
     @FocusedValue(\.browser) private var store
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
+            PrivateWindowCommands(store: store, library: library)
             Button("New Tab") { store?.newTab() }
                 .keyboardShortcut("t")
                 .disabled(store == nil)
@@ -51,8 +54,14 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut("]")
                 .disabled(!(store?.focusedRuntime.canGoForward ?? false))
             Divider()
-            Button("Show the Archive") { store?.isArchiveOpen = true }
+            Button("Show History") { store?.showHistory() }
                 .keyboardShortcut("y")
+                .disabled(store?.isPrivate ?? true)
+            Button("Show the Archive") { store?.isArchiveOpen = true }
+                .keyboardShortcut("y", modifiers: [.command, .shift])
+                .disabled(store?.isPrivate ?? true)
+            Button("Downloads") { store?.showDownloads() }
+                .keyboardShortcut("j", modifiers: [.command, .shift])
                 .disabled(store == nil)
         }
 
@@ -66,6 +75,7 @@ struct BrowserCommands: Commands {
             Button("Close Tab") { closeTab() }
                 .keyboardShortcut("w")
                 .disabled(!canCloseTab)
+            TabActions.menuItems(for: store)
             Divider()
             Button("Next Tab") { store?.stepTab(by: 1) }
                 .keyboardShortcut(.tab, modifiers: .control)
@@ -81,7 +91,7 @@ struct BrowserCommands: Commands {
             Divider()
             Button(pinLabel) { store?.togglePinFocused() }
                 .keyboardShortcut("d")
-                .disabled(store?.focusedTab == nil || store?.focusedTab?.tier == .essential)
+                .disabled(store?.focusedTab == nil || store?.focusedTab?.tier == .essential || store?.isPrivate == true)
             Button(store?.isPair == true ? "Close the Pair" : "Open a Pair") { store?.togglePair() }
                 .keyboardShortcut("p", modifiers: [.command, .option])
                 .disabled(store == nil)
@@ -91,6 +101,7 @@ struct BrowserCommands: Commands {
             Button("Swap Sides") { store?.swapPair() }
                 .keyboardShortcut("s", modifiers: [.command, .option])
                 .disabled(store?.isPair != true)
+            TabMediaCommands(store: store)
         }
 
         CommandMenu("Spaces") {
@@ -116,7 +127,7 @@ struct BrowserCommands: Commands {
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { store?.isSettingsOpen = true }
                 .keyboardShortcut(",")
-                .disabled(store == nil)
+                .disabled(store?.isPrivate ?? true)
         }
 
         CommandGroup(after: .textEditing) {

@@ -194,8 +194,15 @@ final class ReaderPageController: NSObject, WKNavigationDelegate, WKUIDelegate {
     private var state: (progress: Double, page: Int, pages: Int)?
     private var panAnchor: CGFloat = 0
 
-    override init() {
-        view = WKWebView(frame: .zero, configuration: Self.configuration)
+    /// A private window passes a data store of its own, so its reader pages share nothing with
+    /// any other window's.
+    init(dataStore: WKWebsiteDataStore? = nil) {
+        var configuration = Self.configuration
+        if let dataStore, let own = Self.configuration.copy() as? WKWebViewConfiguration {
+            own.websiteDataStore = dataStore
+            configuration = own
+        }
+        view = PageWebView(frame: .zero, configuration: configuration)
         super.init()
         view.navigationDelegate = self
         view.uiDelegate = self

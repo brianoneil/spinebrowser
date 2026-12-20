@@ -147,6 +147,8 @@ struct BrowserSettings: Codable, Equatable {
 
     var theme: Theme = .system
     var unloadsIdleTabs = true
+    /// Switching away from a tab whose video is playing moves the video to Picture in Picture.
+    var takesVideoAlong = true
     var blocksTrackers = true
     /// At night the desk goes OLED black. Pages and the Spine keep their tone.
     var trueBlackAtNight = false
@@ -161,6 +163,8 @@ struct BrowserSettings: Codable, Equatable {
     var searchEngine = SearchEngine.duckDuckGo
     /// The address Custom searches with, `%s` where the query goes. Empty until you set one.
     var customSearchTemplate = ""
+    /// Page web views can be inspected: from Safari's Develop menu, and on the Mac from the page's own menu.
+    var allowsWebInspector = false
 
     init() {}
 
@@ -170,6 +174,7 @@ struct BrowserSettings: Codable, Equatable {
         let defaults = BrowserSettings()
         theme = (try? c.decodeIfPresent(Theme.self, forKey: .theme)) ?? defaults.theme
         unloadsIdleTabs = (try? c.decodeIfPresent(Bool.self, forKey: .unloadsIdleTabs)) ?? defaults.unloadsIdleTabs
+        takesVideoAlong = (try? c.decodeIfPresent(Bool.self, forKey: .takesVideoAlong)) ?? defaults.takesVideoAlong
         blocksTrackers = (try? c.decodeIfPresent(Bool.self, forKey: .blocksTrackers)) ?? defaults.blocksTrackers
         trueBlackAtNight = (try? c.decodeIfPresent(Bool.self, forKey: .trueBlackAtNight)) ?? defaults.trueBlackAtNight
         hidesControlsWhileReading = (try? c.decodeIfPresent(Bool.self, forKey: .hidesControlsWhileReading))
@@ -182,6 +187,7 @@ struct BrowserSettings: Codable, Equatable {
         searchEngine = (try? c.decodeIfPresent(SearchEngine.self, forKey: .searchEngine)) ?? defaults.searchEngine
         customSearchTemplate = (try? c.decodeIfPresent(String.self, forKey: .customSearchTemplate))
             ?? defaults.customSearchTemplate
+        allowsWebInspector = (try? c.decodeIfPresent(Bool.self, forKey: .allowsWebInspector)) ?? defaults.allowsWebInspector
     }
 }
 

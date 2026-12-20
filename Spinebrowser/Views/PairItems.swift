@@ -63,6 +63,11 @@ struct PairRow: View {
             }
             .buttonStyle(.plain)
             .pointerLift()
+            .overlay(alignment: .leading) {
+                TabSoundBadge(tab: tab, binding: binding, ground: isShown ? p.raised : binding.tint(p))
+                    .frame(width: 18, height: 18)
+                    .padding(.leading, SpineMetrics.rowInset)
+            }
             .accessibilityLabel("\(tab.displayTitle), \(side == 0 ? "left" : "right")")
             .accessibilityAddTraits(isShown ? .isSelected : [])
             .lineMoveActions(moves)
@@ -119,6 +124,7 @@ struct PairStripItem: View {
             }
             .buttonStyle(.plain)
             .pointerLift()
+            .overlay { TabSoundBadge(tab: tab, binding: binding, ground: isShown ? p.page : binding.tint(p)) }
             .overlay(alignment: .leading) {
                 if isShown { ActiveMark(binding: binding, isFocused: isFocused).padding(.leading, 3) }
             }

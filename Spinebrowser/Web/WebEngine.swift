@@ -10,7 +10,10 @@ import os
 /// reloads and scroll, form input and in-flight loads survive.
 @MainActor
 final class WebEngine: NSObject {
-    private weak var library: Library?
+    private(set) weak var library: Library?
+    /// A private window's engine. Every page it makes runs on one data store that is never saved,
+    /// shared with no other window, and gone when the window closes.
+    let isPrivate: Bool
     private var views: [UUID: WKWebView] = [:]
     private var observers: [UUID: [NSKeyValueObservation]] = [:]
     /// Navigation state for tabs unloaded to save memory; restored on activation.
@@ -18,6 +21,9 @@ final class WebEngine: NSObject {
     /// The navigation loading each tab's own saved address. Only that page's icon may stand in for
     /// the address: a pinned tab you've searched from must keep its own icon.
     private var homeNavigations: [UUID: WKNavigation] = [:]
+    /// Where each tab's saved address led once its page finished, redirects included, beside the
+    /// address that led there. A kept tab resting there hasn't left its saved address.
+    private(set) var homeLandings: [UUID: (home: URL, landed: URL)] = [:]
     /// Live pages peeked at in a Glance, by Glance. They belong to no tab until kept.
     private var glanceViews: [UUID: WKWebView] = [:]
     private var glanceObservers: [UUID: [NSKeyValueObservation]] = [:]
@@ -42,11 +48,13 @@ final class WebEngine: NSObject {
 
     init(library: Library) {
         self.library = library
+        isPrivate = library.isPrivate
         super.init()
         // Main's cookie jar. Other profiles copy this configuration with a store of their own.
-        configuration.websiteDataStore = .default()
+        configuration.websiteDataStore = PrivateRules.leaves(.websiteData, isPrivate: isPrivate) ? .default() : .nonPersistent()
         // Every page shares the extension controller, so content scripts reach all of them.
-        configuration.webExtensionController = library.extensions.controller
+        // A private window runs no extensions.
+        if PrivateRules.runsExtensions(isPrivate: isPrivate) { configuration.webExtensionController = library.extensions.controller }
         // WebKit's bare user agent has no Safari token, so sites that sniff for a browser
         // version (vibe.us, among others) call it outdated and refuse to load.
         configuration.applicationNameForUserAgent = Self.safariUserAgentSuffix
@@ -54,11 +62,14 @@ final class WebEngine: NSObject {
         configuration.allowsInlineMediaPlayback = true
         #endif
         blocker = ContentBlocker(controller: configuration.userContentController, enabled: library.settings.blocksTrackers)
+        WebInspector.set(library.settings.allowsWebInspector)
         // Pages report when a drag of theirs starts and ends, so the other window can offer a drop zone.
         configuration.userContentController.addUserScript(
             WKUserScript(source: Self.dragScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         )
         configuration.userContentController.add(DragMessageProxy(engine: self), name: Self.dragMessage)
+        // Pages report their sound and video, so a tab can wear a speaker, be muted and go to Picture in Picture.
+        installMedia(in: configuration, reportingTo: library.media)
         // The Chrome Web Store's own button adds to this browser instead of sitting disabled.
         configuration.userContentController.addUserScript(
             WKUserScript(source: Self.storeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
@@ -363,7 +374,7 @@ final class WebEngine: NSObject {
     }
 
     private func makeTabView(configuration: WKWebViewConfiguration, tabID: UUID, profileID: UUID?) -> WKWebView {
-        let view = WKWebView(frame: .zero, configuration: configuration)
+        let view = PageWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
         view.uiDelegate = self
         view.allowsBackForwardNavigationGestures = true
@@ -425,6 +436,7 @@ final class WebEngine: NSObject {
 
     func discard(_ tabID: UUID) {
         parked[tabID] = nil
+        homeLandings[tabID] = nil
         pageProfiles[tabID] = nil
         resumeURLs[tabID] = nil
         release(tabID)
@@ -435,6 +447,7 @@ final class WebEngine: NSObject {
         observers[tabID]?.forEach { $0.invalidate() }
         observers[tabID] = nil
         homeNavigations[tabID] = nil
+        library?.media.pageReleased(tabID)
         if let view = views.removeValue(forKey: tabID) {
             view.stopLoading()
             view.removeFromSuperview()
@@ -445,7 +458,7 @@ final class WebEngine: NSObject {
 
     func readerPage(for tabID: UUID) -> ReaderPageController {
         if let page = readerPages[tabID] { return page }
-        let page = spareReaderPage ?? ReaderPageController()
+        let page = spareReaderPage ?? ReaderPageController(dataStore: privateReaderStore)
         spareReaderPage = nil
         readerPages[tabID] = page
         return page
@@ -454,9 +467,23 @@ final class WebEngine: NSObject {
     /// Readies a reader page before anyone asks for one.
     func warmReaderPage() {
         guard spareReaderPage == nil else { return }
-        let page = ReaderPageController()
+        let page = ReaderPageController(dataStore: privateReaderStore)
         page.warm()
         spareReaderPage = page
+    }
+
+    /// A private window's reader pages get a store of their own: cookie-free like every reader
+    /// page's, and never shared with the reader pages of other windows.
+    private lazy var privateReaderStore: WKWebsiteDataStore? = isPrivate ? .nonPersistent() : nil
+
+    /// A private window closing: every page it made goes, tabs', Glances' and Reader's, so nothing
+    /// holds its data stores.
+    func discardEverything() {
+        discardAll()
+        Array(glanceViews.keys).forEach(releaseGlance)
+        Array(readerPages.keys).forEach(releaseReaderPage)
+        spareReaderPage?.close()
+        spareReaderPage = nil
     }
 
     /// The tab's page changed or it went away: its reader page goes too.
@@ -471,7 +498,7 @@ final class WebEngine: NSObject {
         if let existing = glanceViews[glance.id] { return existing }
         let source = glance.sourceTabID.flatMap { library?.tab(id: $0) }
         let profileID = source.flatMap { library?.profileID(for: $0) }
-        let view = WKWebView(frame: .zero, configuration: pageConfiguration(for: profileID))
+        let view = PageWebView(frame: .zero, configuration: pageConfiguration(for: profileID))
         glanceProfiles.updateValue(profileID, forKey: glance.id)
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -589,7 +616,7 @@ final class WebEngine: NSObject {
     }
     #endif
 
-    private func tabID(for webView: WKWebView) -> UUID? {
+    func tabID(for webView: WKWebView) -> UUID? {
         views.first { $0.value === webView }?.key
     }
 
@@ -646,6 +673,8 @@ extension WebEngine: WKNavigationDelegate {
             let wanted = ChromeWebStore.isStore(url) ? ChromeWebStore.desktopUserAgent : nil
             if webView.customUserAgent != wanted { webView.customUserAgent = wanted }
         }
+        // A link with the download attribute saves its file instead of showing it.
+        if navigationAction.shouldPerformDownload, Self.isPage(url) { return .download }
         if navigationAction.navigationType == .linkActivated, navigationAction.targetFrame?.isMainFrame ?? false,
            let tabID = glancesOffSite(url, from: webView) {
             library?.peek(url, from: tabID, origin: WebContainerView.recentPress)
@@ -679,6 +708,7 @@ extension WebEngine: WKNavigationDelegate {
         // redirects included. Anywhere else the tab browses keeps its icon to itself.
         let isHome = navigation != nil && tabID.map { homeNavigations[$0] === navigation } ?? false
         if isHome, let tabID { homeNavigations[tabID] = nil }
+        if isHome, let tabID, let home = library?.tab(id: tabID)?.url { homeLandings[tabID] = (home, pageURL) }
         let aliases = isHome ? [tabID.flatMap { library?.tab(id: $0)?.url?.host() }].compactMap { $0 } : []
         if let tabID {
             // Offer Reader only where there's an article to read.
@@ -900,48 +930,6 @@ extension WebEngine {
         operation.showsPrintPanel = true
         operation.showsProgressPanel = true
         operation.run()
-    }
-}
-
-extension WebEngine: WKDownloadDelegate {
-    /// Downloads land in Downloads, with a numbered name when one is already there.
-    func download(
-        _ download: WKDownload,
-        decideDestinationUsing response: URLResponse,
-        suggestedFilename: String
-    ) async -> URL? {
-        let folder = ProcessInfo.processInfo.environment["SPINE_DOWNLOAD_DIR"]
-            .map { URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let base = (suggestedFilename as NSString).deletingPathExtension
-        let ext = (suggestedFilename as NSString).pathExtension
-        var candidate = folder.appendingPathComponent(suggestedFilename)
-        var index = 1
-        while FileManager.default.fileExists(atPath: candidate.path) {
-            let name = ext.isEmpty ? "\(base) \(index)" : "\(base) \(index).\(ext)"
-            candidate = folder.appendingPathComponent(name)
-            index += 1
-        }
-        return candidate
-    }
-
-    func downloadDidFinish(_ download: WKDownload) {}
-    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {}
-}
-
-extension WebEngine {
-    /// A file the page can't show is a download, not an error page.
-    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
-        navigationResponse.canShowMIMEType ? .allow : .download
-    }
-
-    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
-        download.delegate = self
-    }
-
-    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
-        download.delegate = self
     }
 }
 #endif

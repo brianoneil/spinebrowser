@@ -49,6 +49,14 @@ final class Library {
     private(set) var shelving: Set<UUID> = []
     /// The last tabs to shelve, by space, so the Spine can say how many just went.
     private(set) var lastShelved: (spaceIDs: Set<UUID>, count: Int, at: Date)?
+    /// Private windows open now, each over a library of its own. Memory only: never saved or synced.
+    private(set) var privateSessions: [PrivateSession] = []
+    /// True for a private window's library. Nothing in it is saved, synced or recorded.
+    @ObservationIgnored private(set) var isPrivate = false
+    /// The library every ordinary window shares, for a private window's library. Nil on that library itself.
+    @ObservationIgnored private(set) weak var ordinary: Library?
+    /// When the last drag ended, so a drop that lands a moment later still knows where it came from.
+    @ObservationIgnored private(set) var dragEndedAt = Date.distantPast
 
     @ObservationIgnored private var windows: [UUID: WeakWindow] = [:]
     /// Window states kept on disk, by window. A window that comes back picks up its own.
@@ -65,10 +73,16 @@ final class Library {
     /// Chrome extensions and the WebKit controller that runs them. Its own list is observed.
     @ObservationIgnored private(set) lazy var extensions = ExtensionStore(library: self)
     let favicons = FaviconStore()
+    /// Every download, running and finished. One list for the app, whichever ordinary window started it.
+    /// A private window has a list of its own that is never saved.
+    let downloads: DownloadStore
+    /// What each tab is playing, which are muted, and whose video is in Picture in Picture.
+    @ObservationIgnored private(set) lazy var media = MediaCenter(library: self)
     /// Pro sync through iCloud. Idle until it's switched on.
     @ObservationIgnored private(set) lazy var sync = SyncService(library: self)
 
     init() {
+        downloads = DownloadStore()
         if let snapshot = Persistence.load() {
             apply(snapshot)
         } else {
@@ -81,6 +95,19 @@ final class Library {
         // Extensions start with the browser, not with the first page: their workers run either way.
         _ = extensions
         engine.removeLeftoverStores()
+    }
+
+    /// A private window's library: one Space, no tabs, and nothing read from disk or written to it.
+    /// Its engine, made on first use, runs every page on a data store of its own that is never saved.
+    init(privateOver ordinary: Library) {
+        downloads = DownloadStore(persists: false)
+        isPrivate = true
+        self.ordinary = ordinary
+        history = History()
+        favicons.keepsNothing = !PrivateRules.leaves(.faviconCache, isPrivate: true)
+        archiveAfterHours = nil
+        settings = ordinary.settings
+        spaces = [Space(name: PrivateRules.name, emoji: "", binding: PrivateRules.binding)]
     }
 
     // MARK: Lookups
@@ -302,6 +329,7 @@ final class Library {
     func window(_ window: BrowserStore, shows tabIDs: [UUID]) {
         let fresh = Set(tabIDs).subtracting(shownByWindow[window.id] ?? [])
         if shownByWindow[window.id] != tabIDs { shownByWindow[window.id] = tabIDs }
+        media.shownChanged(Set(shownByWindow.values.joined()))
         guard !fresh.isEmpty else { return }
         for other in liveWindows where other.id != window.id {
             other.release(fresh)
@@ -455,6 +483,7 @@ final class Library {
         guard let i = tabs.firstIndex(where: { $0.id == tabID }) else { return }
         // A bookmarklet can't live in Today: there's no page for it to be.
         if tier == .today, tabs[i].isBookmarklet { return }
+        guard PrivateRules.allows(tier, isPrivate: isPrivate) else { return }
         // Essentials use Main, so a tab crossing that line can change profile.
         let before = profilesByTab()
         defer { rebuildPages(changedSince: before) }
@@ -541,6 +570,7 @@ final class Library {
     /// in Essentials or Pinned only, and has no site to ask.
     @discardableResult
     func keep(_ url: URL, as tier: TabTier, spaceID: UUID, title: String = "") -> UUID? {
+        guard PrivateRules.allows(tier, isPrivate: isPrivate) else { return nil }
         let isScript = Bookmarklet.isScript(url)
         if isScript {
             guard tier != .today, Bookmarklet.script(from: url) != nil else { return nil }
@@ -856,6 +886,7 @@ final class Library {
     func endDrag(_ cargo: DragCargo? = nil) {
         guard let drag, cargo == nil || cargo == drag else { return }
         self.drag = nil
+        dragEndedAt = .now
     }
 
     // MARK: Auto-archive
@@ -903,6 +934,21 @@ final class Library {
         shelveTogether(today(in: spaceID).filter { !shown.contains($0.id) })
     }
 
+    /// Shelves these Today tabs together, as the countdown would. A tab on screen in any window stays.
+    func archiveToday(_ tabIDs: Set<UUID>) {
+        let shown = shownTabIDs
+        shelveTogether(tabs.filter { tabIDs.contains($0.id) && $0.tier == .today && !shown.contains($0.id) })
+    }
+
+    /// Moves a Today tab to sit right below another Today tab of its Space.
+    func placeToday(_ tabID: UUID, below anchorID: UUID) {
+        guard let from = tabs.firstIndex(where: { $0.id == tabID }), tabs[from].tier == .today,
+              let anchor = tab(id: anchorID), anchor.tier == .today, anchor.spaceID == tabs[from].spaceID else { return }
+        let tab = tabs.remove(at: from)
+        tabs.insert(tab, at: (tabs.firstIndex { $0.id == anchorID }).map { $0 + 1 } ?? tabs.count)
+        scheduleSave()
+    }
+
     /// The signature moment: rows learn they're shelving first, so they leave with the tilt,
     /// then go together half a second later.
     private func shelveTogether(_ leaving: [BrowserTab]) {
@@ -932,7 +978,7 @@ final class Library {
         forgetReader(tab.id)
         tabLeaves(tab.id)
         tabs.removeAll { $0.id == tab.id }
-        guard let url = tab.url, !tab.isBookmarklet else { return }
+        guard let url = tab.url, !tab.isBookmarklet, PrivateRules.leaves(.archiveEntry, isPrivate: isPrivate) else { return }
         archive.insert(
             ArchivedTab(url: url, title: tab.displayTitle, spaceID: tab.spaceID, tileHex: tab.tileHex),
             at: 0
@@ -963,7 +1009,10 @@ final class Library {
     func unloadIdleTabs(now: Date = .now) {
         guard settings.unloadsIdleTabs else { return }
         let shown = shownTabIDs
-        let idle = tabs.filter { !shown.contains($0.id) && now.timeIntervalSince($0.lastActiveAt) > 30 * 60 }
+        // A tab that's playing, or whose video is out in Picture in Picture, isn't idle.
+        let idle = tabs.filter {
+            !shown.contains($0.id) && !media.keepsPage($0.id) && now.timeIntervalSince($0.lastActiveAt) > 30 * 60
+        }
         idle.forEach { engine.park($0.id) }
     }
 
@@ -1039,6 +1088,9 @@ final class Library {
     // MARK: Settings
 
     func updateSettings(_ change: (inout BrowserSettings) -> Void) {
+        // A private window keeps no settings of its own. The change goes to the ordinary library,
+        // which hands it back to every private window.
+        if let ordinary { return ordinary.updateSettings(change) }
         var next = settings
         change(&next)
         guard next != settings else { return }
@@ -1048,6 +1100,8 @@ final class Library {
             // Pages on screen reload so the change shows at once; the rest pick it up on their next load.
             engine.setContentBlocking(next.blocksTrackers, reloading: Array(shownTabIDs))
         }
+        WebInspector.set(next.allowsWebInspector)
+        privateSessions.forEach { $0.library.adopt(next) }
         scheduleSave()
     }
 
@@ -1109,6 +1163,7 @@ final class Library {
     /// A new address in a tab is a visit when you got there: a link, back or forward, or an
     /// address you gave it. A tab coming back with the page it already had is not.
     private func recordVisit(_ tabID: UUID, from previous: URL?, title: String?, state: TabRuntime) {
+        guard PrivateRules.leaves(.historyVisit, isPrivate: isPrivate) else { return }
         guard let url = state.currentURL, let tab = tab(id: tabID),
               let spaceID = tab.spaceID ?? window(showing: tabID)?.focusedPane.spaceID else { return }
         // The address can land before the page's title does. A title that hasn't changed
@@ -1164,6 +1219,7 @@ final class Library {
     // MARK: Persistence
 
     func scheduleSave() {
+        guard PrivateRules.leaves(.savedState, isPrivate: isPrivate) else { return }
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
@@ -1174,6 +1230,7 @@ final class Library {
     }
 
     func saveNow() {
+        guard PrivateRules.leaves(.savedState, isPrivate: isPrivate) else { return }
         saveTask?.cancel()
         Persistence.save(snapshot())
         historySaveTask?.cancel()
@@ -1188,7 +1245,19 @@ final class Library {
         scheduleHistorySave()
     }
 
+    /// Changes history by hand, as the History view does when it removes visits. Saved at once,
+    /// and sync hears of it at once, so a removal doesn't wait behind the next page load.
+    func editHistory(_ change: (inout History) -> Void) {
+        let before = history.visits
+        change(&history)
+        guard history.visits != before else { return }
+        historySaveTask?.cancel()
+        HistoryPersistence.save(history)
+        sync.localChanged()
+    }
+
     private func scheduleHistorySave() {
+        guard PrivateRules.leaves(.historyVisit, isPrivate: isPrivate) else { return }
         historySaveTask?.cancel()
         historySaveTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
@@ -1293,6 +1362,49 @@ final class Library {
             panes: [Pane(tabID: kinfolk.id, spaceID: personal.id)], focusedPaneIndex: 0, spineState: .sidebar,
             lastTabBySpace: [personal.id: kinfolk.id], shownPairID: nil
         )
+    }
+}
+
+// MARK: - Private windows
+
+extension Library {
+    /// Opens a private window: a library of its own with one window on it. On iPhone it takes the
+    /// place of the ordinary window `hostWindowID` names; elsewhere it gets a window of its own.
+    @discardableResult
+    func beginPrivateSession(hostedBy hostWindowID: UUID? = nil) -> PrivateSession {
+        let session = PrivateSession(over: self, hostWindowID: hostWindowID)
+        privateSessions.append(session)
+        return session
+    }
+
+    /// Closes a private window for good: its tabs, their pages and its data store go, and nothing
+    /// of it stays where an ordinary window could reach.
+    func endPrivateSession(_ id: UUID) {
+        guard let index = privateSessions.firstIndex(where: { $0.id == id }) else { return }
+        let session = privateSessions.remove(at: index)
+        session.library.closeEverything()
+        #if DEBUG
+        PrivateDebug.ended(session)
+        #endif
+    }
+
+    /// A private window's library lets go of all it holds, ahead of being released itself.
+    private func closeEverything() {
+        guard isPrivate else { return }
+        liveWindows.forEach { $0.dismissGlance() }
+        tabs.map(\.id).forEach(close)
+        recentlyClosed.removeAll()
+        archive.removeAll()
+        engine.discardEverything()
+        favicons.clear()
+    }
+
+    /// Takes the ordinary library's settings, as a private window's library.
+    fileprivate func adopt(_ next: BrowserSettings) {
+        guard isPrivate, next != settings else { return }
+        let blockingChanged = next.blocksTrackers != settings.blocksTrackers
+        settings = next
+        if blockingChanged { engine.setContentBlocking(next.blocksTrackers, reloading: Array(shownTabIDs)) }
     }
 }
 

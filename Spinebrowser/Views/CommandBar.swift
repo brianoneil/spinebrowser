@@ -275,12 +275,15 @@ struct CommandResult: Identifiable {
         case togglePair
         case archiveToday
         case showArchive
+        case showHistory
+        case showDownloads
         case showSettings
         case importFromArc
         case findExtensions
         case newTab
         case spine(SpineState)
         case reader(UUID)
+        case mute(UUID), pictureInPicture(UUID)
         case renameTab(UUID)
         case editSpace
         case newSpace
@@ -288,6 +291,10 @@ struct CommandResult: Identifiable {
         case routeLinks(host: String, spaceID: UUID)
         /// A typed `javascript:` address, offered as a bookmarklet to keep. Never run from here.
         case keepBookmarklet(String)
+        /// Copy Link, Duplicate and the way back to a saved address. See TabActions.
+        case tabAction(TabAction)
+        /// Opens or closes a private window.
+        case privateWindow(PrivateWindowAction)
     }
 
     let id: String
@@ -319,6 +326,8 @@ enum CommandModel {
 
         // A script address isn't searched for or gone to. The one thing to do with it is keep it.
         if Bookmarklet.isScriptText(query) {
+            // A private window keeps nothing, a bookmarklet included.
+            if store.isPrivate { return [] }
             let keep = CommandResult(
                 id: "keep-bookmarklet", kind: .keepBookmarklet(query), title: "Keep as a bookmarklet",
                 subtitle: "Pinned in \(store.activeSpace.name). Tap it there to run it.", symbol: "curlybraces"
@@ -393,6 +402,8 @@ enum CommandModel {
     /// Tabs open on the customer's other installs, from sync. Empty, the bar shows the newest few;
     /// typing matches title, address or the device's name. Pages already open here don't repeat.
     private static func remoteTabs(matching query: String, in store: BrowserStore) -> [CommandResult] {
+        // A private window's library has no sync of its own to ask.
+        guard !store.isPrivate else { return [] }
         let devices = store.library.sync.otherDevices
         guard !devices.isEmpty else { return [] }
         let here = openURLs(in: store)
@@ -648,7 +659,8 @@ enum CommandModel {
 
     /// Where a tab lives: its tier, its Space when it's another one, and its side of the Pair.
     private static func place(of tab: BrowserTab, in store: BrowserStore) -> String {
-        var place = tab.tier == .essential ? "Essentials" : tab.tier == .pinned ? "Pinned" : "Today"
+        var place = tab.tier == .essential ? "Essentials" : tab.tier == .pinned ? "Pinned"
+            : store.isPrivate ? PrivateRules.name : "Today"
         if let space = store.space(id: tab.spaceID), space.id != store.focusedPane.spaceID {
             place += " · \(space.name)"
         }
@@ -672,7 +684,7 @@ enum CommandModel {
             }
         }
 
-        let commands = commands(in: store)
+        let commands = withMedia(commands(in: store), in: store)
         if query.isEmpty {
             results += commands.prefix(4)
         } else {
@@ -738,7 +750,13 @@ enum CommandModel {
         commands.append(CommandResult(
             id: "archive-today", kind: .archiveToday, title: "Archive all Today tabs", symbol: "archivebox"
         ))
+        commands += TabActions.commands(in: store)
         commands.append(CommandResult(id: "archive", kind: .showArchive, title: "Show the archive", symbol: "clock"))
+        commands.append(CommandResult(
+            id: "history", kind: .showHistory, title: "Show history", subtitle: "Every page you've visited, by day",
+            symbol: "clock.arrow.circlepath"
+        ))
+        commands.append(CommandResult(id: "downloads", kind: .showDownloads, title: "Show downloads", symbol: "arrow.down.circle"))
         commands.append(CommandResult(id: "settings", kind: .showSettings, title: "Settings", symbol: "slider.horizontal.3"))
         commands.append(CommandResult(
             id: "import-arc", kind: .importFromArc, title: "Bring in from Arc", subtitle: "Spaces, tabs and history",
@@ -769,7 +787,8 @@ enum CommandModel {
             commands.append(CommandResult(id: "spine-rail", kind: .spine(.rail), title: "Spine: Rail", symbol: "square.grid.3x1.below.line.grid.1x2"))
             commands.append(CommandResult(id: "spine-hidden", kind: .spine(.hidden), title: "Spine: Hidden", symbol: "rectangle"))
         }
-        return commands
+        commands += PrivateCommands.results(in: store)
+        return commands.filter { PrivateRules.offers(command: $0.id, isPrivate: store.isPrivate) }
     }
 
     /// Scores at or above this come from a contiguous match, not letters scattered through a title.
@@ -806,18 +825,24 @@ enum CommandModel {
         case .togglePair: store.togglePair()
         case .archiveToday: store.archiveAllToday()
         case .showArchive: store.isArchiveOpen = true
+        case .showHistory: store.showHistory()
+        case .showDownloads: store.showDownloads()
         case .showSettings: store.isSettingsOpen = true
         case .importFromArc: store.isImportOpen = true
         case .findExtensions: store.newTab(url: ChromeWebStore.home)
         case .newTab: store.newTab()
         case .spine(let state): store.setSpine(state)
         case .reader(let id): store.toggleReader(id)
+        case .mute(let id): store.media.toggleMute(id)
+        case .pictureInPicture(let id): store.media.togglePictureInPicture(id)
         case .renameTab(let id): store.beginRenamingTab(id)
         case .editSpace: store.editSpace()
         case .newSpace: store.newSpace()
         case .newFolder: store.newFolder()
         case .routeLinks(let host, let spaceID): store.library.addLinkRule(match: host, spaceID: spaceID)
         case .keepBookmarklet(let address): store.keepBookmarklet(address)
+        case .tabAction(let action): TabActions.run(action, in: store)
+        case .privateWindow(let action): store.perform(action)
         }
     }
 

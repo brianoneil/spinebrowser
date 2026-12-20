@@ -165,6 +165,7 @@ private struct SettingsSpread: View {
                 LinksSection()
                 ImportSection()
                 ExtensionsSection()
+                DeveloperSection()
                 AboutSection()
                 Colophon()
             }
@@ -189,6 +190,7 @@ private struct SettingsStack: View {
             ExtensionsSection()
             ProSection()
             SyncSection()
+            DeveloperSection()
             AboutSection()
             Colophon()
         }
@@ -277,6 +279,16 @@ private struct TabsSection: View {
                     : "Every tab stays in memory until you close it.",
                 isOn: store.settingBinding(\.unloadsIdleTabs)
             )
+
+            if MediaCenter.offersPictureInPicture {
+                ToggleRow(
+                    title: "Take video with you",
+                    detail: store.settings.takesVideoAlong
+                        ? "Switch tabs and a playing video moves to Picture in Picture. Come back and it goes home."
+                        : "Off. A video stays in its tab until you send it out yourself.",
+                    isOn: store.settingBinding(\.takesVideoAlong)
+                )
+            }
         }
     }
 }
@@ -832,7 +844,7 @@ struct RowChrome: ViewModifier {
     }
 }
 
-private struct ToggleRow: View {
+struct ToggleRow: View {
     let title: String
     let detail: String
     @Binding var isOn: Bool

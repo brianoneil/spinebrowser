@@ -42,6 +42,8 @@ struct SpineDropDelegate: DropDelegate {
     }
 
     func validateDrop(info: DropInfo) -> Bool {
+        // Nothing crosses between a private window and an ordinary one.
+        if store.refusesDrop { return false }
         if let cargo = inApp { return takes(cargo) }
         return takesLinks && info.hasItemsConforming(to: [.url])
     }

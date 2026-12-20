@@ -63,9 +63,14 @@ final class BrowserStore {
     private(set) var folderArrivals: [UUID: Int] = [:]
     /// How many times each bookmarklet has run here, so its icon can pulse. Set by `runBookmarklet`.
     var bookmarkletRuns: [UUID: Int] = [:]
+    /// What the address says for a moment after a link is copied. Set by `copyLink`.
+    var copyNotice: CopyNotice?
     /// Bumps each time a line lands where it was dropped in Pinned or Essentials, for a light tap.
     private(set) var landings = 0
     var isArchiveOpen = false
+    /// The History view: every page visited, by day.
+    var isHistoryOpen = false
+    var isDownloadsOpen = false
     /// The space being named and bound, if its sheet is up.
     var editingSpaceID: UUID?
     var isSettingsOpen = false
@@ -420,6 +425,14 @@ final class BrowserStore {
     /// A rule that names a Space for the link takes the window there and opens it as a tab of that Space.
     /// Only links from outside come through here, so nothing a person does inside the browser is rerouted.
     func openIncoming(_ url: URL) {
+        // Links from other apps never open in a private window: the window that got one hands it on.
+        guard PrivateRules.takesIncomingLinks(isPrivate: isPrivate) else {
+            ordinaryLibrary.activeWindow?.openIncoming(url)
+            return
+        }
+        // On iPhone a private window may be covering this one. The link is this window's, so it
+        // comes forward and the private window waits behind.
+        privateWindowStepsBehind()
         freshPrompt?.cancel()
         freshPrompt = nil
         isCommandBarOpen = false
@@ -854,6 +867,7 @@ final class BrowserStore {
     /// Something dropped on a folder is filed there: a tab in flight moves in, a link becomes a
     /// new Pinned tab inside. Nothing on screen changes.
     func drop(_ url: URL?, inFolder folderID: UUID) {
+        guard !refusesDrop else { return }
         let cargo = drag
         endDrag()
         guard let folder = folder(id: folderID) else { return }
@@ -885,6 +899,7 @@ final class BrowserStore {
     /// Something dropped between lines lands there. A tab, Pair or folder in flight moves; a link is
     /// kept there as a new tab. Nothing on screen changes.
     func drop(_ url: URL?, at place: LinePlace) {
+        guard !refusesDrop else { return }
         let cargo = drag
         endDrag()
         var landed = false
@@ -1051,6 +1066,7 @@ final class BrowserStore {
 
     /// A link dropped on a window's bar opens in a new tab that joins the Pair in that window.
     func drop(link url: URL, onPane index: Int) {
+        guard !refusesDrop else { return }
         endDrag()
         guard panes.indices.contains(index), ["http", "https"].contains(url.scheme?.lowercased()) else { return }
         newTab(url: url, inPane: index)
@@ -1059,6 +1075,7 @@ final class BrowserStore {
     /// Something dropped on Essentials or Pinned stays there. A tab in flight moves to that tier;
     /// a link becomes a new tab kept there. Nothing on screen changes.
     func drop(_ url: URL?, keepingAs tier: TabTier) {
+        guard !refusesDrop else { return }
         let cargo = drag
         endDrag()
         if case let .tab(tabID) = cargo {

@@ -201,6 +201,7 @@ The habits you set once. Settings take the inner display: the Spine and the page
 |---|---|---|---|
 | Tabs | **Archive Today tabs after** 6h · 12h · 24h · Never | 12h | Sets the auto-archive timer (§4.2). A shorter time shelves anything already past it straight away. A copper line under it counts down to the next shelving; Never says Today tabs stay until you close them. |
 | Tabs | **Unload idle tabs** | On | Off keeps every tab's web view in memory. |
+| Tabs | **Take video with you** | On | Switch away from a tab whose video is playing and the video moves to Picture in Picture; come back and it goes home (§4.23). iPhone and iPad only. |
 | Appearance | **Theme** Match system · Day · Night | Match system | Day and Night override the system appearance for the whole app, web content included. |
 | Appearance | **True black at night** (Pro) | Off | At night the desk goes #000. Disabled while the theme is Day. Free, the row wears a Pro mark and the switch opens the paywall; a purchase made there turns it on. If Pro lapses, the desk returns to its night tone and the setting stays saved. |
 | Search | **Search with** DuckDuckGo · Google · Bing · Kagi · Ecosia · Perplexity · Custom | DuckDuckGo | Picks the engine for anything typed in the command bar that isn't an address. The row is a menu, since seven choices don't fit a segmented control. Custom opens a field for your own address, with a footnote: "%s stands for what you type." Until the address works, the footnote says so and Spine searches with DuckDuckGo. |
@@ -210,6 +211,7 @@ The habits you set once. Settings take the inner display: the Spine and the page
 | Privacy | **Clear browsing data…** | — | Madder, behind a confirmation. Clears what §4.8 lists, then says so in place: "Cleared. Sites will ask you to sign in again." |
 | Pro | **Get Spine Pro…** · **Restore purchases** | — | Shown to free customers. Get Spine Pro opens the RevenueCat paywall, and its footnote quotes the store's own prices. Restore brings back a purchase made with the same Apple Account and says so in place when it finds none. |
 | Pro | **Spine Pro** · **Manage purchase…** | — | Shown to paid customers. Spine Pro reads Active with the renewal or end date, or "Yours for life." Manage purchase opens RevenueCat's Customer Center (on Mac, the App Store's subscription page). |
+| Developer | **Web Inspector** | Off | Opens every page to WebKit's Web Inspector (§4.26). The footnote says where to find it: Safari's Develop menu on a connected Mac, and on the Mac, Inspect Element in the page's right-click menu, with ⌥ for links. |
 | About | **Version** · **Your data** | — | Marketing version and build. Your data is on this phone (on iPad, this iPad; on Mac, this Mac), with no accounts and no telemetry. |
 
 - Settings persist with the rest of local state. Every setting decodes with a default, so a setting added later never wipes saved tabs.
@@ -230,10 +232,12 @@ The same browser, minus the fold. Everything above holds on iPad; this is what c
 
 | Menu | Command | Shortcut |
 |---|---|---|
-| File | New Tab · New Window | ⌘T · ⌘N |
+| File | New Tab · New Window · New Private Window | ⌘T · ⌘N · ⇧⌘N |
 | View | Change the Spine · Reload · Zoom In · Zoom Out · Actual Size · Show Reader | ⌃⌘S · ⌘R · ⌘+ · ⌘− · ⌘0 · ⇧⌘R |
-| History | Back · Forward · Show the Archive | ⌘[ · ⌘] · ⌘Y |
+| History | Back · Forward · Show History · Show the Archive | ⌘[ · ⌘] · ⌘Y · ⇧⌘Y |
+| History | Downloads | ⇧⌘J |
 | Tabs | Search or Command · Reopen Closed Tab · Close Tab | ⌘L · ⇧⌘T · ⌘W |
+| Tabs | Copy Link · Copy Link as Markdown · Archive Today Tabs | ⇧⌘C · ⇧⌥⌘C · ⇧⌘K |
 | Tabs | Next Tab · Previous Tab · Tab 1 to 8 · Last Tab | ⌃Tab · ⌃⇧Tab · ⌘1–⌘8 · ⌘9 |
 | Tabs | Pin Tab · Open a Pair · Focus the Other Window · Swap Sides | ⌘D · ⌥⌘P · ⌥⌘→ · ⌥⌘S |
 | Spaces | Each Space by name | ⌃1–⌃9 |
@@ -262,7 +266,7 @@ The same browser, with a pointer and a menu bar. Everything above holds on the M
 
   Find uses a find bar over the focused page. Print prints the focused page. Close Window, Enter Full Screen, Services, Hide and Quit are the system's own.
 - **Default browser.** Spine declares `http` and `https`, so macOS can make it the default. Settings has a **Make Spine the default browser** row; the system asks for consent. Links opened in other apps land as a tab in the window you were using, and opening Spine with no window opens one. The iOS web-browser entitlement plays no part.
-- **Downloads, uploads and print.** Downloads go to Downloads and never take the page with them. Uploads use the standard open panel. Print prints the page.
+- **Downloads, uploads and print.** Downloads go to Downloads and never take the page with them (§4.22). Uploads use the standard open panel. Print prints the page.
 - **Settings is a window.** ⌘, opens it. It holds the same sections in one column, with the same habits. "Your data" says "on this Mac". Pro is the same entitlement: **Get Spine Pro** opens the RevenueCat paywall, **Restore purchases** brings back a purchase made with the same Apple Account, and **Manage purchase** opens the App Store's subscription page, since RevenueCat's Customer Center has no macOS version.
 - **Media.** Pages may ask for the camera and microphone; the system's own prompt is the only one.
 - **Distribution.** Mac App Store, universal purchase with the iPhone and iPad app, one Pro entitlement. The app is sandboxed.
@@ -401,6 +405,143 @@ One sheet brings an Arc browser over: Spaces, Favorites, Pinned tabs and folders
 - **Profiles.** A new Space that was on one of Arc's other profiles gets a Spine profile of the same name, made if it isn't there, so its sign-ins stay apart here as they did. Arc's default profile is Main. Sign-ins themselves don't come over.
 - Design: Paper page **Coming from Arc**, board "Import — Bring in from Arc".
 
+### 4.21 Tab actions
+
+The small moves you make on a tab a dozen times a day: copy its link, open it twice, clear out Today, send a kept tab back where it belongs. Arc has them, and hands coming from Arc reach for the same keys.
+
+- **Copy Link.** ⇧⌘C copies the address of the tab in the focused window. It's also on every tab's menu, on the address's menu, on a Glance's, and in the command bar. All of them run the same code, so a link copies the same way wherever you ask.
+- **Trackers stay behind.** The copy loses the parameters that only say where a click came from: `utm_…`, `fbclid`, `gclid`, `dclid`, `msclkid`, `mc_eid`, `igshid`, `_hsenc`, `_hsmi`, `mkt_tok` and the other well-known ones. Everything else stays as written, in its order, and so does the `#anchor`. Only the copy is cleaned; the page stays on the address it had.
+- **Copy Link as Markdown.** ⇧⌥⌘C copies `[title](address)`. The title is the one the Spine shows, so a tab you named copies under your name. Square brackets in the title are escaped and round brackets in the address become `%28` and `%29`, so the link parses wherever you paste it.
+- **The address says so.** For a moment the URL pill reads "Link copied" or "Copied as Markdown" in the accent, then goes back to the site's name. A pill that had stepped aside comes back to say it. In a Pair, the bar of the window the link came from says it. VoiceOver speaks it.
+- **Duplicate tab.** On every tab's menu, in the Tabs menu and in the command bar. It opens the address the tab is on as a new Today tab and shows it. A Today tab's copy sits right below it. A Pinned tab's or an Essential's copy lands at the top of Today (for an Essential, in the Space on screen), and the kept tab stays where it is. The copy takes the page's title; a name you gave the original stays with the original.
+- **Archive other Today tabs** and **Archive Today tabs below**, on a Today tab's menu. The first shelves every other Today tab in the Space; the second shelves the ones listed below it. Pinned and Essentials are never touched, and a Pair's partner stays with its tab. The tabs go the way the countdown sends them: rows tilt onto the shelf together, the Today label says how many went, and each waits in the Archive to be reopened.
+  - If the page on screen is one of those going, the tab you asked from takes the window.
+  - A tab on screen in another window stays.
+  - Each item shows only when it has tabs to shelve.
+- **Archive Today Tabs** is ⇧⌘K in the Tabs menu: the command bar's "Archive all Today tabs", with a key. Tabs on screen stay, as before.
+- **Back to the saved address.** A Pinned tab or an Essential keeps the address it was kept at while you browse away in it. **Back to the saved address** loads that address again: on the tab's menu, in the Tabs menu for the tab in the focused window, and in the command bar. The tab's menu and the command bar offer it only once the tab has left that address; the Tabs menu item stays grey until then.
+  - Resting where the saved address redirects to counts as being there. So does moving within the page (its `#anchor`).
+  - Today tabs follow the page, so they have nowhere to go back to.
+- **Send Pinned tabs back.** One command for the Space: every Pinned tab that has wandered, folders included, goes back to its saved address. It's in the command bar, where "reset" finds it too, and in the Tabs menu as **Send Pinned Tabs Back to Their Saved Addresses**. Essentials and other Spaces are left alone. An unloaded tab opens on its saved address the next time you pick it.
+- **Bookmarklets** have no page, so none of this is on their menu.
+- **By touch and by key.** Every action is on a long-press menu or in the command bar on iPhone Duo and iPad, and in the menu bar on iPad and Mac.
+- Design: no board of its own. The menus, the command bar rows and the pill's "Link copied" are the existing components.
+
+### 4.22 Downloads
+
+A file you save from the web goes to disk, shows up in one list, and tells you how it went. One list for the whole app, whichever window started it.
+
+- **What downloads.** A response the page can't show, a response the server marks as an attachment, and a link with the `download` attribute, which keeps the name the link gives it. A file a page makes itself (a blob) downloads too. The page you were on stays put.
+- **Where files go.** On the Mac, your Downloads folder. On iPhone and iPad, Spine's own Downloads folder, which the Files app shows under Spine. A name that's taken gets a number: `report.pdf`, then `report 1.pdf`. Spine doesn't ask where to save.
+- **The Downloads view.** A sheet in the manner of the Archive: grouped by day (Today, Yesterday, then the date), newest first, searchable by name or site. Each row has the file's name, the site and the size.
+  - **Running.** A ring and a bar fill as the file comes down, with "14.9 MB of 25.2 MB" beside the site. A server that doesn't give a size gets "1.4 MB so far" and a bar that breathes. × cancels.
+  - **Done.** Tap the row, or **Open**. The Mac opens the file in its default app; iPhone and iPad show it in Quick Look.
+  - **Failed.** The row says why in madder, in a sentence: "The connection dropped partway.", "You’re offline.", "There isn’t enough room to save it." **Resume** picks up where it stopped when the server allows it; otherwise **Try again** starts over.
+  - **Cancelled.** **Download again** starts over.
+  - **Moved or deleted.** A finished file that's no longer where Spine saved it says so, and offers **Download again** in place of Open. The list checks when it opens and when Spine comes back to the front.
+- **Each row's menu** (the ⋯, a right-click or a long press): **Open**, **Show in Finder** on the Mac or **Share…** on iPhone and iPad, **Copy link**, **Remove from list**. Removing a row leaves the file alone.
+- **Clear list** empties the list of everything that has stopped, and says so in place: "Cleared. Your files stay where they are." Running downloads stay.
+- **The Spine says when something is downloading.** It shows while a download runs, for a few seconds after it finishes, and after a failure until you open the list. The rest of the time it isn't there. Tap it for the Downloads view.
+
+| Spine | What shows |
+|---|---|
+| **Sidebar** | One line above Search or command: a ring, the file's name, and the percentage. Finished, a tick and "Downloaded". Several at once read "3 downloads". |
+| **Spines** · **Rail** | A disc at the foot of the strip, above »: the ring around an arrow, then a tick. |
+| **Hidden**, the cover, a phone, a narrow window | A glass disc in the page's lower left corner, the side the Spine comes in from. The overlay Sidebar carries the line. |
+
+- **A failure gets a word.** The line reads "Failed" in madder, the strip's disc carries "Failed" beneath it, and the glass disc widens to "Download failed". With another download still running, the count sits beside the ring: "1 failed".
+- **Ways in.** History ▸ **Downloads** (⇧⌘J), "Show downloads" in the command bar, and the indicator.
+- **The list survives a relaunch.** It's saved in `downloads.json` beside the rest of Spine's state, newest 500. A download cut off by quitting comes back as failed: "Spine quit before this finished." The indicator says so until you look.
+- **No half files left behind.** A download that's cancelled, or fails with nothing to resume, takes its partial file with it. One that can resume keeps its partial until you resume it, remove it, clear the list or quit.
+- **Sign-ins hold.** A retry runs with the profile the download first used, so a file behind a login still comes down. If that profile is gone, it uses Main.
+- **Local to the device.** The list doesn't sync.
+- Out of scope here: choosing the folder, "ask where to save", renaming a file.
+- Design: no Paper board yet. Built from the Archive view's layout and the Spine's own parts.
+
+### 4.23 Sound and Picture in Picture
+
+A tab that's making noise says so, and one click quiets it. On iPhone and iPad, a video you're watching follows you when you switch tabs.
+
+- **The speaker.** A tab playing sound wears a speaker wherever it shows: at the end of its row in the Sidebar and in a folder's card, and as a badge on the favicon's lower corner in Essentials, Spines, the Rail and each half of a Pair. Nothing moves to make room. A row's title gives up 28pt at its end; the badge sits on the icon. Tabs you aren't looking at wear it too.
+- **What counts as sound.** An `<audio>` or `<video>` that is playing, with its volume up, an audio track, and no mute from its page. A muted video that plays itself and a clip with no audio track don't count. Frames count, same-site or not, and so does an `Audio` a script plays without ever adding it to the page.
+- **Mute.** Click or tap the speaker and the tab goes quiet. The mark becomes a struck speaker, and stays for as long as the tab is muted and its page has media, playing or paused. Click it again to hear the tab. **Mute tab** and **Unmute tab** are also in the tab's menu, in the Tabs menu as **Mute Tab** (no shortcut), and in the command bar, where the command leads while the tab is playing.
+- **A mute holds.** It covers every frame, media that starts later, and every page the tab goes on to. It ends when you unmute, close the tab or quit. Mutes aren't saved.
+- **The page doesn't see it.** A muted tab's page still reads its own `muted` as it set it, so a site's player doesn't show the mute, save it or fight it. Unmute, and each element goes back to what its page last asked for.
+- **Picture in Picture** (iPhone and iPad). Tabs ▸ **Picture in Picture** (no shortcut), the tab's menu and the command bar send the page's main video to the system's Picture in Picture window, and bring it back. The main video is the one that's playing; between two, the larger. The command shows when the page has a video with a picture.
+- **Take video with you.** On by default (§4.11). Switch away from a tab whose video is playing and the video moves to Picture in Picture. Come back and it goes home. The video stays put when it's paused, when the page only has audio, when the video is silent or muted by its page, and when the tab is still on screen as the other side of a Pair or in another window. A video you sent out yourself stays out when you come back.
+- **A playing tab keeps its page.** A tab that's playing, or whose video is out, doesn't unload at 30 minutes (§4.2).
+- **The Mac has the speaker and mute, and no Picture in Picture.** WebKit keeps Picture in Picture off in a Mac app's web views, and the switch isn't public API. The menu item, the command and the setting don't show there.
+- **How it knows.** WebKit's public API reports none of this per tab, so each page reports it. A script in every frame watches the page's media elements and tells the app when something changes. It can't see Web Audio, which makes sound with no media element: a page that plays that way wears no speaker, and a mute doesn't reach it.
+- **Background sound on iPhone and iPad.** The app declares the `audio` background mode, which Picture in Picture needs. With it, a page's sound keeps playing when Spine goes to the background, as it does in Safari.
+- Design: no Paper board yet. The speaker is built from the Spine's row and icon tokens.
+
+### 4.24 History
+
+Every page you visit, by day, in one place. Before this, history only surfaced as command-bar results, and the only way to remove any of it was to clear all of it.
+
+- **A sheet like the Archive.** Days run newest first, and so do the pages in each day: Today, Yesterday, then the date. A row has the site's icon, the page's title, the site and the time of the last visit that day. A page you visited on three days shows under all three.
+- **It opens on the Space in front.** Spaces keep separate histories, and that holds here. The line under the title says whose history is showing ("Pages you visited in Work"). Its menu switches to **Every Space**, where each row also names its Space. With one Space there's no menu.
+- **Search matches title and address.** Every word you type has to be in one or the other. Case and accents don't count. When nothing in this Space matches and another Space has a match, **Search every Space** is one tap away.
+- **A row opens its page** as a new Today tab in the Space in front, and the sheet closes. If a tab in that Space, or an Essential, is already on that address, Spine switches to it.
+- **A row's menu** (right-click, or touch and hold): **Open**, **Open in a Pair**, **Copy Link**, **Remove from History**. Open in a Pair puts the page in the other window of the Pair on screen, or opens a Pair with it beside the page you're on. On touch, swipe left for Remove and Copy Link, right for Open in a Pair.
+- **Removing comes in three sizes.** One row: that page's visits on that day, gone without a question. A day: the ⋯ on the day's label, **Remove This Day…**. A stretch of time: **Clear…** beside Done, with the last hour, today, or all of it. A day and a clear ask first, in the usual confirmation, and say what goes and from where. Each acts on what the sheet shows: one Space, or every Space. During a search the days lose their menu, since removing a day would take pages that aren't on screen.
+- **History only.** Cookies, sign-ins, caches and the archive stay. Settings ▸ Clear browsing data still clears everything.
+- **Removing trims.** A page keeps the visits outside what you removed, and its count drops by what went, so a site you open daily keeps its place in Frequent after you clear the last hour. A page with no visit left goes. A page with more visits than its ten kept times, and none of those left, stays at its first visit, unless that went too.
+- **Removals sync.** With sync on, a removed page's record is deleted from iCloud and a trimmed page's is rewritten, so your other devices lose those visits on their next fetch. The confirmations say so. Sync adds visits up and never drops one, so a device that hadn't heard can send a removed visit back. The device that removed it remembers for 90 days and drops it again, which takes it off the others again. [sync.md](sync.md) has the details and the limits.
+- **Ways in.** History ▸ **Show History** (⌘Y). **Show the Archive** moves to ⇧⌘Y. The command bar has **Show history**, next to **Show the archive**. Without a keyboard the command bar is the way in, as it is for the Archive.
+- **Empty.** "No history", and "Pages you visit in Work land here, newest first." When other Spaces have history, **Show every Space** sits under it.
+- No Paper board yet. The sheet is built from the Archive's parts and the same tokens.
+
+### 4.25 Private windows
+
+A window that keeps nothing. Use it to sign in to a second account, shop for a gift, or look something up without it joining your history. Close it and it's gone. Arc calls this Incognito.
+
+- **Opening one.** **New Private Window** (⇧⌘N) sits beside New Window in the File menu and in the command bar: type "private", or "incognito". On the Mac and iPad it opens a second window. An iPhone shows one window at a time, so there the private window takes the ordinary window's place. The ordinary window waits behind it exactly as it was: same tabs, same Pair, same Spine.
+- **It keeps nothing.** Its pages run on a data store that lives in memory. Each private window has its own, no other window shares it, and it goes when the window closes. Two private windows don't share sign-ins either.
+
+  | An ordinary window leaves | A private window |
+  |---|---|
+  | Cookies, sign-ins, local storage, caches | In memory only, gone on close |
+  | History | Records nothing |
+  | The Archive | Shelves nothing. Its tabs have no countdown |
+  | Saved tabs and window layout | Saves nothing. It doesn't come back after a quit, and the system doesn't restore it |
+  | Closed tabs for ⇧⌘T | ⇧⌘T works while the window is open, then forgets |
+  | The favicon cache | Icons stay in memory, fetched without the app's shared cache or cookies |
+  | Open tabs on your other devices, history in iCloud | Publishes nothing |
+  | The app switcher's picture of the window (iPhone, iPad) | Graphite cloth and the word Private |
+
+- **One list in the Spine.** A **Private** header, then **Open tabs**. No Essentials, no Pinned, no folders, no Spaces to switch. Sidebar, Spines, Rail and Hidden all work, and the window keeps its own Spine width. A tab's menu offers Rename, the Pair and Close.
+- **The command bar searches, goes and switches.** It searches the web, goes to addresses and switches among the window's own tabs. It offers Reader, Rename tab, the Pair, New tab, the Spine's widths and the private-window commands. Pinning, moving, archiving, Settings, the import, extensions, Spaces and folders are left out.
+- **It suggests nothing from your history.** History belongs to a Space and a private window is in none. People open one to keep things apart, often with someone else looking at the screen. So Frequent, Recent, History and tabs on your other devices stay out of its command bar.
+- **The Pair, Glance and Reader work.** A Glance uses the window's data store. Reader pages get a cookie-free store of their own, shared with no other window's Reader.
+- **Extensions are off.** No content scripts, no buttons. An extension never learns a private window exists.
+- **Links from other apps never open in it.** Neither do Handoff pages, and link rules route as they always do: to an ordinary window. On the Mac and iPad the link goes to an ordinary window, and opens one if none is open. On iPhone the ordinary window comes forward with the link and the private window waits behind it. **Back to the Private Window** in the command bar returns to it, tabs as you left them.
+- **Nothing crosses the line.** A tab or link dragged out of a private window can't be dropped on an ordinary one, and the other way round. The drop is refused.
+- **It says what it is.** A private window wears graphite cloth whatever your Spaces wear. The Spine's header reads Private. A **PRIVATE** mark sits in the address pill on iPhone and the Mac, and in the iPad's bar, so the window still says so with the Spine hidden. Each window of a Pair names it in its bar. A blank tab reads "A private page" and says what the window keeps. The Mac's window is titled Private.
+- **Closing it.** Close the window, press the × in the Spine's header, or pick **Close the Private Window** in the command bar. Its tabs close and its data store goes. Nothing asks first, and nothing brings it back. On iPhone the ordinary window returns as it was.
+- **Downloads stay.** A file you download from a private window is yours: it lands in Downloads and stays there.
+- **Settings stay with ordinary windows.** A private window has no Settings, Archive or Space editor. A setting you change in an ordinary window reaches open private windows at once: tracker blocking, theme, search engine, Reader's type. Clear browsing data leaves open private windows alone; closing them clears them.
+- **What it protects against.** People who use this device after you. Your own history, Archive and sync. Sites recognising you from cookies you already had: a private window starts with none.
+- **What it doesn't.** Sites still see your address and can fingerprint your browser. Your network, employer and provider still see where you go. Sign in and the site knows it's you. Downloads stay on disk. Someone looking at the screen sees the page. With "Hide controls while reading" on and the controls swiped away, nothing on screen says Private until they come back.
+- **Free.** Private windows aren't Pro.
+- Design: no Paper board. It's built from parts the design language already has: the graphite binding, the Space header, the tab rows, and the command bar's Space mark for the PRIVATE mark.
+
+### 4.26 Web Inspector
+
+For people who build for the web: Spine's pages open to WebKit's Web Inspector. One switch, off by default.
+
+- **The switch.** Settings ▸ **Developer** ▸ **Web Inspector**, in a section of its own above About. It persists with the other settings.
+- **What it reaches.** Every page: tabs, both sides of a Pair, Glance cards and Reader. Pages already open change at once, with no reload, and new ones start that way. Turn it off and they all close to the inspector again. Extensions keep their own rules.
+- **iPhone and iPad.** Pages show in Safari's Develop menu on a Mac the device is connected to. That's the whole feature there, and the row says so. Apple asks for two more switches: the Develop menu in Safari on the Mac (Safari ▸ Settings ▸ Advanced), and Web Inspector on the device (Settings ▸ Apps ▸ Safari ▸ Advanced).
+- **Mac.** Pages show in Safari's Develop menu too. The page's right-click menu ends with **Inspect Element**, which opens WebKit's own inspector on what you clicked.
+- **Links.** A right-click on a link is still a Glance (§4.6). Hold ⌥ and right-click, and the menu is Inspect Element alone. ⌥-right-click does the same anywhere on the page, even where a site puts up a menu of its own.
+- **The inspector stays with its page.** It docks below the page it inspects. Switch tabs and it leaves with the page; come back and it's there. An inspector that's open when you turn the switch off stays until you close it.
+- **Off is the browser as it was.** No Inspect Element, and ⌥-right-click on a link is a Glance like any other.
+- **No menu command.** WebKit has no public way to open the inspector from a command, so there's no Show Web Inspector item and ⌥⌘I stays free. Inspect Element is the way in.
+- **Not here.** View Source, a console of Spine's own, user-agent switching and per-site developer modes.
+- **How.** Each page view's `isInspectable` follows the switch. On the Mac, Inspect Element comes from WebKit's `developerExtrasEnabled` preference, set by key-value coding, and a message handler that exists only while the switch is on tells the page's script to let ⌥-right-click through.
+- Design: no Paper board. The row is a Settings switch like the others.
+
 ### Explicitly out of MVP
 
 - AI features (Browse for Me, summaries, smart archive)
@@ -420,6 +561,7 @@ App
 │   └── Today Tabs []  (auto-archive timer)
 ├── Essentials []        (global)
 ├── Archive              (grouped by day)
+├── History              (per Space, grouped by day)
 └── Panes
     ├── Left pane  → active tab id
     └── Right pane → active tab id

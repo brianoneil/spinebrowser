@@ -127,6 +127,9 @@ final class WebContainerView: NSView, NSGestureRecognizerDelegate {
     var onTouch: () -> Void = {}
     var isWanted: () -> Bool = { true }
     private weak var current: WKWebView?
+    /// What this container parents for `current`: the page's dock, so an inspector docked beside
+    /// the page leaves with it and comes back with it.
+    private weak var shown: NSView?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -159,21 +162,32 @@ final class WebContainerView: NSView, NSGestureRecognizerDelegate {
     }
 
     private func reclaim() {
-        guard window != nil, let current, current.superview !== self, isWanted() else { return }
-        current.removeFromSuperview()
-        current.frame = bounds
-        addSubview(current)
+        guard window != nil, let current, !holds(current), isWanted() else { return }
+        take(current)
     }
 
     func show(_ webView: WKWebView?) {
-        if current === webView, webView?.superview === self { return }
-        if let current, current.superview === self { current.removeFromSuperview() }
+        if current === webView, webView.map(holds) ?? false { return }
+        if let shown, shown.superview === self { shown.removeFromSuperview() }
         current = webView
+        shown = nil
         guard let webView else { return }
-        webView.removeFromSuperview()
-        webView.frame = bounds
-        webView.autoresizingMask = [.width, .height]
-        addSubview(webView)
+        take(webView)
+    }
+
+    /// Whether the page is in this container, in its dock.
+    private func holds(_ webView: WKWebView) -> Bool {
+        guard let page = webView as? PageWebView else { return webView.superview === self }
+        return page.superview === page.dock && page.dock.superview === self
+    }
+
+    private func take(_ webView: WKWebView) {
+        let host = (webView as? PageWebView)?.docked() ?? webView
+        host.removeFromSuperview()
+        host.frame = bounds
+        host.autoresizingMask = [.width, .height]
+        addSubview(host)
+        shown = host
     }
 
     @objc private func touched() { onTouch() }

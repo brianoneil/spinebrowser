@@ -20,8 +20,8 @@ struct SidebarView: View {
         let namingID = store.renamingFolderID ?? store.renamingTabID
         let covered = namingID == nil ? 0 : keyboardTop.map { max(0, listFoot - $0) } ?? 0
         VStack(alignment: .leading, spacing: SpineMetrics.sectionGap) {
-            header(space)
-            essentials(binding)
+            if store.isPrivate { PrivateHeader() } else { header(space) }
+            if !store.isPrivate { essentials(binding) }
             ScrollViewReader { scroller in
                 ScrollView {
                     VStack(alignment: .leading, spacing: SpineMetrics.sectionGap) {
@@ -38,6 +38,7 @@ struct SidebarView: View {
                 }
             }
             .keyboardTop($keyboardTop)
+            DownloadsLine(binding: binding)
             commandField(binding)
         }
         .padding(.top, SpineMetrics.sidebarTop + spineTopInset)
@@ -117,6 +118,7 @@ struct SidebarView: View {
                 }
                 .buttonStyle(.plain)
                 .pointerLift()
+                .overlay { TabSoundBadge(tab: tab, binding: binding, ground: p.raised) }
                 .pointerHelp(tab.displayTitle)
                 .accessibilityLabel(tab.accessibleName)
                 .tabDragSource(tab)
@@ -134,7 +136,7 @@ struct SidebarView: View {
     @ViewBuilder
     private func pinned(_ space: Space) -> some View {
         let entries = store.spineEntries(in: space.id).pinned
-        if !entries.isEmpty || store.drag != nil {
+        if !store.isPrivate, !entries.isEmpty || store.drag != nil {
             VStack(alignment: .leading, spacing: 2) {
                 SectionLabel(text: "Pinned", color: space.binding.secondary(p))
                     .padding(.horizontal, SpineMetrics.rowInset)
@@ -162,7 +164,7 @@ struct SidebarView: View {
         let entries = store.spineEntries(in: space.id).today
         return VStack(alignment: .leading, spacing: 2) {
             HStack {
-                SectionLabel(text: "Today", color: space.binding.secondary(p))
+                SectionLabel(text: store.isPrivate ? PrivateRules.listLabel : "Today", color: space.binding.secondary(p))
                 Spacer()
                 JustShelved(spaceID: space.id)
                 ArchiveCountdown(spaceID: space.id)
@@ -173,7 +175,7 @@ struct SidebarView: View {
             .frame(minHeight: 28)
 
             if entries.isEmpty {
-                Text("Nothing open today.")
+                Text(store.isPrivate ? "Nothing open." : "Nothing open today.")
                     .font(Typeface.footnote)
                     .foregroundStyle(space.binding.secondary(p))
                     .padding(.horizontal, SpineMetrics.rowInset)
@@ -380,6 +382,7 @@ struct TabRow: View {
                     // The title gives way to the ×, so the two never overlap.
                     .padding(.trailing, showsClose ? 20 : 0)
             }
+            TabSoundRoom(tab: tab)
         }
         .padding(.vertical, SpineMetrics.rowVertical)
         .padding(.horizontal, SpineMetrics.rowInset)
@@ -429,6 +432,12 @@ struct TabRow: View {
                 .accessibilityLabel("\(tab.isBookmarklet ? "Remove" : "Close") \(tab.displayTitle)")
             }
         }
+        .overlay(alignment: .trailing) {
+            if !isRenaming {
+                TabSoundButton(tab: tab, binding: binding)
+                    .padding(.trailing, SoundMetrics.rowTrailing(besideClose: showsClose))
+            }
+        }
         .onHover { over in
             withAnimation(.easeOut(duration: 0.12)) { hovering = over }
         }
@@ -468,6 +477,8 @@ struct TabMenu: View {
     var body: some View {
         if tab.isBookmarklet {
             BookmarkletMenu(tab: tab)
+        } else if store.isPrivate {
+            PrivateTabMenu(tab: tab)
         } else {
             pageItems
         }
@@ -511,6 +522,7 @@ struct TabMenu: View {
         }
 
         Divider()
+        TabLinkItems(tab: tab)
         if store.isPair {
             Button("Open on the left", systemImage: "rectangle.lefthalf.inset.filled") { store.place(tab.id, inPane: 0) }
             Button("Open on the right", systemImage: "rectangle.righthalf.inset.filled") { store.place(tab.id, inPane: 1) }
@@ -519,6 +531,10 @@ struct TabMenu: View {
         }
 
         Divider()
+        TabMediaMenu(tab: tab)
+
+        Divider()
+        TabArchiveItems(tab: tab)
         Button("Close tab", systemImage: "xmark", role: .destructive) { store.close(tab.id) }
     }
 }

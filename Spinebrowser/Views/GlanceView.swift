@@ -164,7 +164,7 @@ struct GlanceCard: View {
                     withAnimation(Motion.spring(reduce: reduceMotion)) { store.keepGlance(asPair: false) }
                 }
                 Button("Copy link", systemImage: "link") {
-                    Clipboard.copy(store.engine.glanceURL(glance.id) ?? glance.url)
+                    store.copyLink(store.engine.glanceURL(glance.id) ?? glance.url, from: glance.sourceTabID)
                 }
             }
 
