@@ -57,6 +57,8 @@ struct PadToolbar: View {
             .padding(.horizontal, 2)
             .frame(height: Self.height)
             .glassEffect(.regular.interactive(), in: Capsule())
+            // The iPad's bar stays when the Spine and the address step aside, so it says what the window is.
+            if store.isPrivate, !Platform.isMac { PrivateMark() }
             }
             .frame(width: side, alignment: .leading)
 
@@ -65,6 +67,10 @@ struct PadToolbar: View {
             // The Mac keeps the address in the bar. In the Pair each window's own bar names it.
             if Platform.isMac, !store.isPair, let tab = store.focusedTab, tab.url != nil {
                 URLPill(tab: tab)
+                Spacer(minLength: 0)
+            } else if Platform.isMac, store.isPrivate, !store.isPair {
+                // A blank tab has no address to carry the mark. In the Pair each window's bar says it.
+                PrivateMark()
                 Spacer(minLength: 0)
             }
 

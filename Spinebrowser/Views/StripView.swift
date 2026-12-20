@@ -14,15 +14,19 @@ struct StripView: View {
         let space = store.activeSpace
         let binding = space.binding
         VStack(spacing: 14) {
-            spaceMark(space)
-            essentials
-            rule
+            if store.isPrivate {
+                PrivateStripMark()
+            } else {
+                spaceMark(space)
+                essentials
+                rule
+            }
             ScrollViewReader { scroller in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
                         // Pinned sit above the rule and Today below it, in both modes.
                         let entries = store.spineEntries(in: space.id)
-                        if !entries.pinned.isEmpty || store.drag != nil {
+                        if !store.isPrivate, !entries.pinned.isEmpty || store.drag != nil {
                             VStack(alignment: .leading, spacing: 6) {
                                 if entries.pinned.isEmpty { PinPlaceholder(compact: true) }
                                 ForEach(entries.pinned) { item($0) }

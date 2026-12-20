@@ -11,6 +11,10 @@ final class FaviconStore {
     /// Hosts whose icon came from their own page this launch. That icon is the authority: an alias
     /// never overwrites it, and the disk copy is refreshed once per launch so a bad one heals.
     @ObservationIgnored private var fresh: Set<String> = []
+    /// A private window's icons: fetched without the app's shared cache or cookies, held in memory,
+    /// never read from the disk cache or written to it.
+    @ObservationIgnored var keepsNothing = false
+    @ObservationIgnored private lazy var session: URLSession = keepsNothing ? URLSession(configuration: .ephemeral) : .shared
 
     private static func key(_ host: String) -> String {
         let lower = host.lowercased()
@@ -26,7 +30,7 @@ final class FaviconStore {
         guard let host else { return nil }
         let key = Self.key(host)
         if let image = images[key] { return image }
-        guard !missing.contains(key) else { return nil }
+        guard !missing.contains(key), !keepsNothing else { return nil }
         // Disk lookup happens once per host; the result lands via observation.
         missing.insert(key)
         Task { [weak self] in
@@ -45,6 +49,7 @@ final class FaviconStore {
         images.removeAll()
         missing.removeAll()
         fresh.removeAll()
+        guard !keepsNothing else { return session.invalidateAndCancel() }
         if let directory = Self.directory { try? FileManager.default.removeItem(at: directory) }
     }
 
@@ -59,10 +64,9 @@ final class FaviconStore {
         Task { [weak self] in
             defer { self?.inFlight.remove(key) }
             for url in candidates {
-                guard let (data, response) = try? await URLSession.shared.data(from: url),
+                guard let self, let (data, response) = try? await self.session.data(from: url),
                       (response as? HTTPURLResponse)?.statusCode == 200,
                       let image = PlatformImage(data: data), image.size.width >= 16 else { continue }
-                guard let self else { return }
                 self.fresh.insert(key)
                 self.store(image, as: key)
                 for alias in aliasKeys where !self.fresh.contains(alias) {
@@ -75,7 +79,7 @@ final class FaviconStore {
 
     private func store(_ image: PlatformImage, as key: String) {
         images[key] = image
-        guard let directory = Self.directory, let png = image.pngData() else { return }
+        guard !keepsNothing, let directory = Self.directory, let png = image.pngData() else { return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? png.write(to: directory.appendingPathComponent(key + ".png"), options: .atomic)
     }

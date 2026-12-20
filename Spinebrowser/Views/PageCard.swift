@@ -196,6 +196,8 @@ struct URLPill: View {
             store.isCommandBarOpen = true
         } label: {
             HStack(spacing: 6) {
+                // The iPad says it in its bar, which never steps aside.
+                if store.isPrivate, Platform.isMac || !Platform.drawsOwnToolbar { PrivateMark() }
                 // A secure page shows its own icon when it has one; otherwise the lock holds the place.
                 if !insecure, let icon = store.favicons.image(for: url?.host()) {
                     Image(platformImage: icon)
@@ -236,7 +238,7 @@ struct URLPill: View {
                 }
             }
             .padding(.vertical, Platform.isMac ? 5 : 7)
-            .padding(.leading, 14)
+            .padding(.leading, store.isPrivate && (Platform.isMac || !Platform.drawsOwnToolbar) ? 6 : 14)
             .padding(.trailing, showsReader ? 6 : 14)
             .contentShape(Rectangle())
         }
@@ -436,10 +438,10 @@ struct StartPage: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text("A fresh page")
+            Text(store.isPrivate ? "A private page" : "A fresh page")
                 .font(.system(.largeTitle, design: .serif).weight(.semibold))
                 .foregroundStyle(p.text)
-            Text("Search, paste a link, or type a command.")
+            Text(store.isPrivate ? PrivateRules.promise : "Search, paste a link, or type a command.")
                 .font(.body)
                 .foregroundStyle(p.textSecondary)
                 .multilineTextAlignment(.center)

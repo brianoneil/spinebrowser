@@ -6,6 +6,10 @@ struct SpinebrowserApp: App {
     @State private var library: Library
     @State private var pro: ProStore
     @Environment(\.scenePhase) private var scenePhase
+    #if os(iOS)
+    /// Hears when a window is discarded, so a private window's session ends with it.
+    @UIApplicationDelegateAdaptor(PrivateWindowAppDelegate.self) private var privateWindows
+    #endif
 
     init() {
         let library = Library()
@@ -14,6 +18,9 @@ struct SpinebrowserApp: App {
         _pro = State(initialValue: pro)
         // Sync runs while it's on and paid for, windows or none. Pro lapsing stops it; local data stays.
         library.sync.follow { pro.isPro && (library.settings.syncsWithICloud || DebugFlags.forcesSync) }
+        #if os(iOS)
+        PrivateWindowAppDelegate.library = library
+        #endif
     }
 
     var body: some Scene {
@@ -29,7 +36,7 @@ struct SpinebrowserApp: App {
         .defaultSize(width: 1280, height: 800)
         .windowStyle(.hiddenTitleBar)
         #endif
-        .commands { BrowserCommands() }
+        .commands { BrowserCommands(library: library) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 library.sync.syncNow()
@@ -38,6 +45,22 @@ struct SpinebrowserApp: App {
                 library.sync.saveLedgerNow()
             }
         }
+
+        // A private window, where there's room for a window of its own. Its value is its session's
+        // id, and sessions live in memory: one the system puts back at launch finds none and closes.
+        WindowGroup(id: PrivateWindow.sceneID, for: PrivateWindowID.self) { $windowID in
+            PrivateWindow(windowID: $windowID)
+                .environment(library)
+                .environment(pro)
+                .preferredColorScheme(library.settings.theme.colorScheme)
+        }
+        #if os(macOS)
+        .defaultSize(width: 1280, height: 800)
+        .windowStyle(.hiddenTitleBar)
+        .restorationBehavior(.disabled)
+        #endif
+        // Links from other apps never make a private window.
+        .handlesExternalEvents(matching: [])
     }
 }
 
@@ -53,9 +76,17 @@ struct BrowserWindow: View {
     var body: some View {
         ZStack {
             if let store {
+                // iPhone shows one window at a time: a private window takes this one's place while
+                // it's in front. This window's store is untouched, so it comes back as it was.
+                let hosted = store.hostedPrivateSession
+                let front = PrivateRules.front(hasPrivateWindow: hosted != nil, isInFront: hosted?.isInFront ?? false)
+                let shown = front == .privateWindow ? hosted?.store ?? store : store
                 RootView()
-                    .environment(store)
-                    .focusedSceneValue(\.browser, store)
+                    .environment(shown)
+                    .focusedSceneValue(\.browser, shown)
+                    .id(shown.id)
+                    .transition(.opacity)
+                    .modifier(PrivateCover(isPrivate: shown.isPrivate))
                     .onChange(of: scenePhase) { _, phase in
                         if phase == .active { library.windowBecameActive(store.id) }
                     }
@@ -63,6 +94,8 @@ struct BrowserWindow: View {
                 Palette(isDark: false, trueBlack: false).desk.ignoresSafeArea()
             }
         }
+        .animation(.easeOut(duration: 0.25), value: store?.hostedPrivateSession?.isInFront)
+        .privateWindowOpener()
         .onAppear {
             guard store == nil else { return }
             let id = windowID ?? UUID()
@@ -200,7 +233,8 @@ struct RootView: View {
             }
         }
         #if DEBUG
-        .task { await DebugFlags.stage(store) }
+        // A task of its own: on iPhone the script outlives this view while a private window covers it.
+        .task { if PrivateDebug.stagesOnce(store) { Task { await DebugFlags.stage(store) } } }
         #endif
         #if os(macOS) && DEBUG
         .task { await DebugSnapshot.captureAfterDelay() }

@@ -80,9 +80,13 @@ final class ExtensionStore: NSObject {
 
     init(library: Library) {
         self.library = library
-        controller = WKWebExtensionController(configuration: .init(identifier: Self.controllerID))
+        // A private window runs no extensions: its controller is empty and keeps nothing.
+        controller = WKWebExtensionController(
+            configuration: library.isPrivate ? .nonPersistent() : .init(identifier: Self.controllerID)
+        )
         super.init()
         controller.delegate = self
+        guard !library.isPrivate else { return }
         if let data = try? Data(contentsOf: Self.index),
            let saved = try? JSONDecoder().decode([InstalledExtension].self, from: data) {
             installed = saved
@@ -135,7 +139,7 @@ final class ExtensionStore: NSObject {
     }
 
     func want(_ id: String, in tabID: UUID) {
-        guard !isInstalled(id) else { return }
+        guard !isInstalled(id), library?.isPrivate != true else { return }
         wanted = Wanted(id: id, tabID: tabID)
     }
 

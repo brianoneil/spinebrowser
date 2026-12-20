@@ -20,8 +20,8 @@ struct SidebarView: View {
         let namingID = store.renamingFolderID ?? store.renamingTabID
         let covered = namingID == nil ? 0 : keyboardTop.map { max(0, listFoot - $0) } ?? 0
         VStack(alignment: .leading, spacing: SpineMetrics.sectionGap) {
-            header(space)
-            essentials(binding)
+            if store.isPrivate { PrivateHeader() } else { header(space) }
+            if !store.isPrivate { essentials(binding) }
             ScrollViewReader { scroller in
                 ScrollView {
                     VStack(alignment: .leading, spacing: SpineMetrics.sectionGap) {
@@ -136,7 +136,7 @@ struct SidebarView: View {
     @ViewBuilder
     private func pinned(_ space: Space) -> some View {
         let entries = store.spineEntries(in: space.id).pinned
-        if !entries.isEmpty || store.drag != nil {
+        if !store.isPrivate, !entries.isEmpty || store.drag != nil {
             VStack(alignment: .leading, spacing: 2) {
                 SectionLabel(text: "Pinned", color: space.binding.secondary(p))
                     .padding(.horizontal, SpineMetrics.rowInset)
@@ -164,7 +164,7 @@ struct SidebarView: View {
         let entries = store.spineEntries(in: space.id).today
         return VStack(alignment: .leading, spacing: 2) {
             HStack {
-                SectionLabel(text: "Today", color: space.binding.secondary(p))
+                SectionLabel(text: store.isPrivate ? PrivateRules.listLabel : "Today", color: space.binding.secondary(p))
                 Spacer()
                 JustShelved(spaceID: space.id)
                 ArchiveCountdown(spaceID: space.id)
@@ -175,7 +175,7 @@ struct SidebarView: View {
             .frame(minHeight: 28)
 
             if entries.isEmpty {
-                Text("Nothing open today.")
+                Text(store.isPrivate ? "Nothing open." : "Nothing open today.")
                     .font(Typeface.footnote)
                     .foregroundStyle(space.binding.secondary(p))
                     .padding(.horizontal, SpineMetrics.rowInset)
@@ -477,6 +477,8 @@ struct TabMenu: View {
     var body: some View {
         if tab.isBookmarklet {
             BookmarkletMenu(tab: tab)
+        } else if store.isPrivate {
+            PrivateTabMenu(tab: tab)
         } else {
             pageItems
         }

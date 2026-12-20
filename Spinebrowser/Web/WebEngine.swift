@@ -11,6 +11,9 @@ import os
 @MainActor
 final class WebEngine: NSObject {
     private(set) weak var library: Library?
+    /// A private window's engine. Every page it makes runs on one data store that is never saved,
+    /// shared with no other window, and gone when the window closes.
+    let isPrivate: Bool
     private var views: [UUID: WKWebView] = [:]
     private var observers: [UUID: [NSKeyValueObservation]] = [:]
     /// Navigation state for tabs unloaded to save memory; restored on activation.
@@ -45,11 +48,13 @@ final class WebEngine: NSObject {
 
     init(library: Library) {
         self.library = library
+        isPrivate = library.isPrivate
         super.init()
         // Main's cookie jar. Other profiles copy this configuration with a store of their own.
-        configuration.websiteDataStore = .default()
+        configuration.websiteDataStore = PrivateRules.leaves(.websiteData, isPrivate: isPrivate) ? .default() : .nonPersistent()
         // Every page shares the extension controller, so content scripts reach all of them.
-        configuration.webExtensionController = library.extensions.controller
+        // A private window runs no extensions.
+        if PrivateRules.runsExtensions(isPrivate: isPrivate) { configuration.webExtensionController = library.extensions.controller }
         // WebKit's bare user agent has no Safari token, so sites that sniff for a browser
         // version (vibe.us, among others) call it outdated and refuse to load.
         configuration.applicationNameForUserAgent = Self.safariUserAgentSuffix
@@ -453,7 +458,7 @@ final class WebEngine: NSObject {
 
     func readerPage(for tabID: UUID) -> ReaderPageController {
         if let page = readerPages[tabID] { return page }
-        let page = spareReaderPage ?? ReaderPageController()
+        let page = spareReaderPage ?? ReaderPageController(dataStore: privateReaderStore)
         spareReaderPage = nil
         readerPages[tabID] = page
         return page
@@ -462,9 +467,23 @@ final class WebEngine: NSObject {
     /// Readies a reader page before anyone asks for one.
     func warmReaderPage() {
         guard spareReaderPage == nil else { return }
-        let page = ReaderPageController()
+        let page = ReaderPageController(dataStore: privateReaderStore)
         page.warm()
         spareReaderPage = page
+    }
+
+    /// A private window's reader pages get a store of their own: cookie-free like every reader
+    /// page's, and never shared with the reader pages of other windows.
+    private lazy var privateReaderStore: WKWebsiteDataStore? = isPrivate ? .nonPersistent() : nil
+
+    /// A private window closing: every page it made goes, tabs', Glances' and Reader's, so nothing
+    /// holds its data stores.
+    func discardEverything() {
+        discardAll()
+        Array(glanceViews.keys).forEach(releaseGlance)
+        Array(readerPages.keys).forEach(releaseReaderPage)
+        spareReaderPage?.close()
+        spareReaderPage = nil
     }
 
     /// The tab's page changed or it went away: its reader page goes too.

@@ -62,6 +62,7 @@ extension DebugFlags {
     ///   inspector (on, off, log, menu:link, menu:page, menu:alt-link, menu:alt-page; see InspectorProbe).
     ///   Tab actions (copy-link, duplicate, archive-others, back-to-saved, dump-tabs…): see TabActionsDebug.
     ///   downloads and download-* (see DownloadsDebug).
+    ///   Private windows have their own steps: see PrivateDebug.
     @MainActor
     static func stage(_ store: BrowserStore) async {
         if let state = value("SPINE_SPINE").flatMap(SpineState.init(rawValue:)) { store.setSpine(state) }
@@ -128,7 +129,7 @@ extension DebugFlags {
             case let name where TabActionsDebug.steps.contains(name): TabActionsDebug.run(name, argument, store: store)
             case let name where name.hasPrefix("download"): DownloadsDebug.run(name, argument, in: store)
             case let name where name.hasPrefix("media-"): await MediaDebug.step(name, argument, store)
-            default: break
+            default: await PrivateDebug.step(parts[0], argument, in: store)
             }
         }
     }
