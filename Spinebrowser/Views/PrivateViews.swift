@@ -7,7 +7,9 @@ import UIKit
 
 extension PrivateSession {
     /// Whether a private window gets a window of its own: the Mac and iPad. An iPhone shows one
-    /// window, so there it takes the ordinary window's place.
+    /// window, so there it takes the ordinary window's place. The iPhone Duo reports that it
+    /// supports multiple scenes, but a second scene there can't be closed from the app and leaves
+    /// a blank screen behind, so it goes by the idiom, not by that flag.
     static var opensWindows: Bool {
         #if DEBUG
         if PrivateDebug.forcesInPlace { return false }
@@ -15,7 +17,7 @@ extension PrivateSession {
         #if os(macOS)
         return true
         #else
-        return UIApplication.shared.supportsMultipleScenes
+        return UIDevice.current.userInterfaceIdiom == .pad && UIApplication.shared.supportsMultipleScenes
         #endif
     }
 }
