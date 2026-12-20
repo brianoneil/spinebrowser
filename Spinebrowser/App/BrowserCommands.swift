@@ -98,6 +98,7 @@ struct BrowserCommands: Commands {
             Button("Swap Sides") { store?.swapPair() }
                 .keyboardShortcut("s", modifiers: [.command, .option])
                 .disabled(store?.isPair != true)
+            TabMediaCommands(store: store)
         }
 
         CommandMenu("Spaces") {

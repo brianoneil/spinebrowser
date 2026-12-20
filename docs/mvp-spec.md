@@ -201,6 +201,7 @@ The habits you set once. Settings take the inner display: the Spine and the page
 |---|---|---|---|
 | Tabs | **Archive Today tabs after** 6h · 12h · 24h · Never | 12h | Sets the auto-archive timer (§4.2). A shorter time shelves anything already past it straight away. A copper line under it counts down to the next shelving; Never says Today tabs stay until you close them. |
 | Tabs | **Unload idle tabs** | On | Off keeps every tab's web view in memory. |
+| Tabs | **Take video with you** | On | Switch away from a tab whose video is playing and the video moves to Picture in Picture; come back and it goes home (§4.23). iPhone and iPad only. |
 | Appearance | **Theme** Match system · Day · Night | Match system | Day and Night override the system appearance for the whole app, web content included. |
 | Appearance | **True black at night** (Pro) | Off | At night the desk goes #000. Disabled while the theme is Day. Free, the row wears a Pro mark and the switch opens the paywall; a purchase made there turns it on. If Pro lapses, the desk returns to its night tone and the setting stays saved. |
 | Search | **Search with** DuckDuckGo · Google · Bing · Kagi · Ecosia · Perplexity · Custom | DuckDuckGo | Picks the engine for anything typed in the command bar that isn't an address. The row is a menu, since seven choices don't fit a segmented control. Custom opens a field for your own address, with a footnote: "%s stands for what you type." Until the address works, the footnote says so and Spine searches with DuckDuckGo. |
@@ -426,6 +427,54 @@ The small moves you make on a tab a dozen times a day: copy its link, open it tw
 - **By touch and by key.** Every action is on a long-press menu or in the command bar on iPhone Duo and iPad, and in the menu bar on iPad and Mac.
 - Design: no board of its own. The menus, the command bar rows and the pill's "Link copied" are the existing components.
 
+### 4.22 Downloads
+
+A file you save from the web goes to disk, shows up in one list, and tells you how it went. One list for the whole app, whichever window started it.
+
+- **What downloads.** A response the page can't show, a response the server marks as an attachment, and a link with the `download` attribute, which keeps the name the link gives it. A file a page makes itself (a blob) downloads too. The page you were on stays put.
+- **Where files go.** On the Mac, your Downloads folder. On iPhone and iPad, Spine's own Downloads folder, which the Files app shows under Spine. A name that's taken gets a number: `report.pdf`, then `report 1.pdf`. Spine doesn't ask where to save.
+- **The Downloads view.** A sheet in the manner of the Archive: grouped by day (Today, Yesterday, then the date), newest first, searchable by name or site. Each row has the file's name, the site and the size.
+  - **Running.** A ring and a bar fill as the file comes down, with "14.9 MB of 25.2 MB" beside the site. A server that doesn't give a size gets "1.4 MB so far" and a bar that breathes. × cancels.
+  - **Done.** Tap the row, or **Open**. The Mac opens the file in its default app; iPhone and iPad show it in Quick Look.
+  - **Failed.** The row says why in madder, in a sentence: "The connection dropped partway.", "You’re offline.", "There isn’t enough room to save it." **Resume** picks up where it stopped when the server allows it; otherwise **Try again** starts over.
+  - **Cancelled.** **Download again** starts over.
+  - **Moved or deleted.** A finished file that's no longer where Spine saved it says so, and offers **Download again** in place of Open. The list checks when it opens and when Spine comes back to the front.
+- **Each row's menu** (the ⋯, a right-click or a long press): **Open**, **Show in Finder** on the Mac or **Share…** on iPhone and iPad, **Copy link**, **Remove from list**. Removing a row leaves the file alone.
+- **Clear list** empties the list of everything that has stopped, and says so in place: "Cleared. Your files stay where they are." Running downloads stay.
+- **The Spine says when something is downloading.** It shows while a download runs, for a few seconds after it finishes, and after a failure until you open the list. The rest of the time it isn't there. Tap it for the Downloads view.
+
+| Spine | What shows |
+|---|---|
+| **Sidebar** | One line above Search or command: a ring, the file's name, and the percentage. Finished, a tick and "Downloaded". Several at once read "3 downloads". |
+| **Spines** · **Rail** | A disc at the foot of the strip, above »: the ring around an arrow, then a tick. |
+| **Hidden**, the cover, a phone, a narrow window | A glass disc in the page's lower left corner, the side the Spine comes in from. The overlay Sidebar carries the line. |
+
+- **A failure gets a word.** The line reads "Failed" in madder, the strip's disc carries "Failed" beneath it, and the glass disc widens to "Download failed". With another download still running, the count sits beside the ring: "1 failed".
+- **Ways in.** History ▸ **Downloads** (⇧⌘J), "Show downloads" in the command bar, and the indicator.
+- **The list survives a relaunch.** It's saved in `downloads.json` beside the rest of Spine's state, newest 500. A download cut off by quitting comes back as failed: "Spine quit before this finished." The indicator says so until you look.
+- **No half files left behind.** A download that's cancelled, or fails with nothing to resume, takes its partial file with it. One that can resume keeps its partial until you resume it, remove it, clear the list or quit.
+- **Sign-ins hold.** A retry runs with the profile the download first used, so a file behind a login still comes down. If that profile is gone, it uses Main.
+- **Local to the device.** The list doesn't sync.
+- Out of scope here: choosing the folder, "ask where to save", renaming a file.
+- Design: no Paper board yet. Built from the Archive view's layout and the Spine's own parts.
+
+### 4.23 Sound and Picture in Picture
+
+A tab that's making noise says so, and one click quiets it. On iPhone and iPad, a video you're watching follows you when you switch tabs.
+
+- **The speaker.** A tab playing sound wears a speaker wherever it shows: at the end of its row in the Sidebar and in a folder's card, and as a badge on the favicon's lower corner in Essentials, Spines, the Rail and each half of a Pair. Nothing moves to make room. A row's title gives up 28pt at its end; the badge sits on the icon. Tabs you aren't looking at wear it too.
+- **What counts as sound.** An `<audio>` or `<video>` that is playing, with its volume up, an audio track, and no mute from its page. A muted video that plays itself and a clip with no audio track don't count. Frames count, same-site or not, and so does an `Audio` a script plays without ever adding it to the page.
+- **Mute.** Click or tap the speaker and the tab goes quiet. The mark becomes a struck speaker, and stays for as long as the tab is muted and its page has media, playing or paused. Click it again to hear the tab. **Mute tab** and **Unmute tab** are also in the tab's menu, in the Tabs menu as **Mute Tab** (no shortcut), and in the command bar, where the command leads while the tab is playing.
+- **A mute holds.** It covers every frame, media that starts later, and every page the tab goes on to. It ends when you unmute, close the tab or quit. Mutes aren't saved.
+- **The page doesn't see it.** A muted tab's page still reads its own `muted` as it set it, so a site's player doesn't show the mute, save it or fight it. Unmute, and each element goes back to what its page last asked for.
+- **Picture in Picture** (iPhone and iPad). Tabs ▸ **Picture in Picture** (no shortcut), the tab's menu and the command bar send the page's main video to the system's Picture in Picture window, and bring it back. The main video is the one that's playing; between two, the larger. The command shows when the page has a video with a picture.
+- **Take video with you.** On by default (§4.11). Switch away from a tab whose video is playing and the video moves to Picture in Picture. Come back and it goes home. The video stays put when it's paused, when the page only has audio, when the video is silent or muted by its page, and when the tab is still on screen as the other side of a Pair or in another window. A video you sent out yourself stays out when you come back.
+- **A playing tab keeps its page.** A tab that's playing, or whose video is out, doesn't unload at 30 minutes (§4.2).
+- **The Mac has the speaker and mute, and no Picture in Picture.** WebKit keeps Picture in Picture off in a Mac app's web views, and the switch isn't public API. The menu item, the command and the setting don't show there.
+- **How it knows.** WebKit's public API reports none of this per tab, so each page reports it. A script in every frame watches the page's media elements and tells the app when something changes. It can't see Web Audio, which makes sound with no media element: a page that plays that way wears no speaker, and a mute doesn't reach it.
+- **Background sound on iPhone and iPad.** The app declares the `audio` background mode, which Picture in Picture needs. With it, a page's sound keeps playing when Spine goes to the background, as it does in Safari.
+- Design: no Paper board yet. The speaker is built from the Spine's row and icon tokens.
+
 ### 4.24 History
 
 Every page you visit, by day, in one place. Before this, history only surfaced as command-bar results, and the only way to remove any of it was to clear all of it.
@@ -458,37 +507,6 @@ For people who build for the web: Spine's pages open to WebKit's Web Inspector. 
 - **Not here.** View Source, a console of Spine's own, user-agent switching and per-site developer modes.
 - **How.** Each page view's `isInspectable` follows the switch. On the Mac, Inspect Element comes from WebKit's `developerExtrasEnabled` preference, set by key-value coding, and a message handler that exists only while the switch is on tells the page's script to let ⌥-right-click through.
 - Design: no Paper board. The row is a Settings switch like the others.
-
-### 4.22 Downloads
-
-A file you save from the web goes to disk, shows up in one list, and tells you how it went. One list for the whole app, whichever window started it.
-
-- **What downloads.** A response the page can't show, a response the server marks as an attachment, and a link with the `download` attribute, which keeps the name the link gives it. A file a page makes itself (a blob) downloads too. The page you were on stays put.
-- **Where files go.** On the Mac, your Downloads folder. On iPhone and iPad, Spine's own Downloads folder, which the Files app shows under Spine. A name that's taken gets a number: `report.pdf`, then `report 1.pdf`. Spine doesn't ask where to save.
-- **The Downloads view.** A sheet in the manner of the Archive: grouped by day (Today, Yesterday, then the date), newest first, searchable by name or site. Each row has the file's name, the site and the size.
-  - **Running.** A ring and a bar fill as the file comes down, with "14.9 MB of 25.2 MB" beside the site. A server that doesn't give a size gets "1.4 MB so far" and a bar that breathes. × cancels.
-  - **Done.** Tap the row, or **Open**. The Mac opens the file in its default app; iPhone and iPad show it in Quick Look.
-  - **Failed.** The row says why in madder, in a sentence: "The connection dropped partway.", "You’re offline.", "There isn’t enough room to save it." **Resume** picks up where it stopped when the server allows it; otherwise **Try again** starts over.
-  - **Cancelled.** **Download again** starts over.
-  - **Moved or deleted.** A finished file that's no longer where Spine saved it says so, and offers **Download again** in place of Open. The list checks when it opens and when Spine comes back to the front.
-- **Each row's menu** (the ⋯, a right-click or a long press): **Open**, **Show in Finder** on the Mac or **Share…** on iPhone and iPad, **Copy link**, **Remove from list**. Removing a row leaves the file alone.
-- **Clear list** empties the list of everything that has stopped, and says so in place: "Cleared. Your files stay where they are." Running downloads stay.
-- **The Spine says when something is downloading.** It shows while a download runs, for a few seconds after it finishes, and after a failure until you open the list. The rest of the time it isn't there. Tap it for the Downloads view.
-
-| Spine | What shows |
-|---|---|
-| **Sidebar** | One line above Search or command: a ring, the file's name, and the percentage. Finished, a tick and "Downloaded". Several at once read "3 downloads". |
-| **Spines** · **Rail** | A disc at the foot of the strip, above »: the ring around an arrow, then a tick. |
-| **Hidden**, the cover, a phone, a narrow window | A glass disc in the page's lower left corner, the side the Spine comes in from. The overlay Sidebar carries the line. |
-
-- **A failure gets a word.** The line reads "Failed" in madder, the strip's disc carries "Failed" beneath it, and the glass disc widens to "Download failed". With another download still running, the count sits beside the ring: "1 failed".
-- **Ways in.** History ▸ **Downloads** (⇧⌘J), "Show downloads" in the command bar, and the indicator.
-- **The list survives a relaunch.** It's saved in `downloads.json` beside the rest of Spine's state, newest 500. A download cut off by quitting comes back as failed: "Spine quit before this finished." The indicator says so until you look.
-- **No half files left behind.** A download that's cancelled, or fails with nothing to resume, takes its partial file with it. One that can resume keeps its partial until you resume it, remove it, clear the list or quit.
-- **Sign-ins hold.** A retry runs with the profile the download first used, so a file behind a login still comes down. If that profile is gone, it uses Main.
-- **Local to the device.** The list doesn't sync.
-- Out of scope here: choosing the folder, "ask where to save", renaming a file.
-- Design: no Paper board yet. Built from the Archive view's layout and the Spine's own parts.
 
 ### Explicitly out of MVP
 

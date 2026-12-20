@@ -127,6 +127,7 @@ extension DebugFlags {
                 store.isImportOpen = true
             case let name where TabActionsDebug.steps.contains(name): TabActionsDebug.run(name, argument, store: store)
             case let name where name.hasPrefix("download"): DownloadsDebug.run(name, argument, in: store)
+            case let name where name.hasPrefix("media-"): await MediaDebug.step(name, argument, store)
             default: break
             }
         }

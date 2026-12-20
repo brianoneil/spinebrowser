@@ -283,6 +283,7 @@ struct CommandResult: Identifiable {
         case newTab
         case spine(SpineState)
         case reader(UUID)
+        case mute(UUID), pictureInPicture(UUID)
         case renameTab(UUID)
         case editSpace
         case newSpace
@@ -676,7 +677,7 @@ enum CommandModel {
             }
         }
 
-        let commands = commands(in: store)
+        let commands = withMedia(commands(in: store), in: store)
         if query.isEmpty {
             results += commands.prefix(4)
         } else {
@@ -824,6 +825,8 @@ enum CommandModel {
         case .newTab: store.newTab()
         case .spine(let state): store.setSpine(state)
         case .reader(let id): store.toggleReader(id)
+        case .mute(let id): store.media.toggleMute(id)
+        case .pictureInPicture(let id): store.media.togglePictureInPicture(id)
         case .renameTab(let id): store.beginRenamingTab(id)
         case .editSpace: store.editSpace()
         case .newSpace: store.newSpace()
