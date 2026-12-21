@@ -308,6 +308,7 @@ final class Library {
         pruneShown()
         if state.isFresh { store.startFresh() }
         lastActiveWindowID = lastActiveWindowID ?? id
+        extensions.windowOpened(id)
         return store
     }
 

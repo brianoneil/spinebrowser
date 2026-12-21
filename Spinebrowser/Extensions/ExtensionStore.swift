@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 import WebKit
@@ -63,20 +64,40 @@ final class ExtensionStore: NSObject {
     @ObservationIgnored private var activeTabs: [UUID: UUID] = [:]
     /// The button last pressed, in its window, so the popup opens from it.
     @ObservationIgnored private var popupAnchor: CGRect?
+    /// Listens for the errors WebKit records for each extension: a script that threw, an API that failed.
+    @ObservationIgnored private var errorObservers: [String: NSObjectProtocol] = [:]
     @ObservationIgnored private let log = Logger(subsystem: "Spinebrowser", category: "Extensions")
+    /// When workers were last checked, and when each extension was last reloaded for a lost one.
+    @ObservationIgnored private var lastWorkerCheck = ContinuousClock.now - .seconds(60)
+    @ObservationIgnored private var lastRevival: [String: ContinuousClock.Instant] = [:]
+    @ObservationIgnored private var reviving: Set<String> = []
+    /// Each running worker's heartbeat port, and the pings waiting on an answer from it.
+    @ObservationIgnored private var heartbeats: [String: WKWebExtension.MessagePort] = [:]
+    @ObservationIgnored private var pings: [String: [UUID: CheckedContinuation<Bool, Never>]] = [:]
 
-    /// One controller identity for good, so extension storage survives a relaunch.
-    private static let controllerID = UUID(uuidString: "5B1E0E00-C4A0-4E87-9E57-5B1E0E7E4510")!
+    /// One controller identity for good, so extension storage survives a relaunch. A test profile
+    /// (SPINE_PROFILE) gets an identity of its own, so a test copy never touches the extensions
+    /// or the sign-ins of the app that is really in use.
+    private static let controllerID: UUID = {
+        let shared = UUID(uuidString: "5B1E0E00-C4A0-4E87-9E57-5B1E0E7E4510")!
+        guard let profile = DebugFlags.profile else { return shared }
+        var bytes = withUnsafeBytes(of: shared.uuid) { Array($0) }
+        for (i, byte) in Array(profile.utf8).enumerated() { bytes[i % 16] ^= byte &+ UInt8(truncatingIfNeeded: i) }
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+    }()
 
     private static let folder: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let folder = base.appendingPathComponent("Extensions", isDirectory: true)
+        let folder = base.appendingPathComponent(DebugFlags.profile.map { "Extensions-\($0)" } ?? "Extensions", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
     }()
     private static let index = folder.appendingPathComponent("installed.json")
 
     private static func archive(_ id: String) -> URL { folder.appendingPathComponent("\(id).zip") }
+    /// The copy that runs: the archive unpacked, with Spine's compatibility script added.
+    private static func prepared(_ id: String) -> URL { folder.appendingPathComponent("\(id).spine", isDirectory: true) }
 
     init(library: Library) {
         self.library = library
@@ -93,6 +114,9 @@ final class ExtensionStore: NSObject {
         }
         Task {
             for entry in installed { await load(entry) }
+            // Tracking prevention's first sweep comes a few seconds after launch.
+            try? await Task.sleep(for: .seconds(15))
+            checkWorkers()
             #if DEBUG
             await installFromEnvironment()
             #endif
@@ -125,6 +149,7 @@ final class ExtensionStore: NSObject {
         unload(candidate.id)
         let home = Self.archive(candidate.id)
         try? FileManager.default.removeItem(at: home)
+        try? FileManager.default.removeItem(at: Self.prepared(candidate.id))
         do {
             try FileManager.default.moveItem(at: candidate.archive, to: home)
         } catch {
@@ -163,6 +188,7 @@ final class ExtensionStore: NSObject {
         unload(id)
         installed.removeAll { $0.id == id }
         try? FileManager.default.removeItem(at: Self.archive(id))
+        try? FileManager.default.removeItem(at: Self.prepared(id))
         save()
     }
 
@@ -188,11 +214,14 @@ final class ExtensionStore: NSObject {
     private func load(_ entry: InstalledExtension) async {
         guard entry.isEnabled, contexts[entry.id] == nil else { return }
         do {
-            let found = try await WKWebExtension(resourceBaseURL: Self.archive(entry.id))
+            let found = try await WKWebExtension(resourceBaseURL: await runnable(entry.id))
             guard contexts[entry.id] == nil, installed.contains(where: { $0.id == entry.id && $0.isEnabled }) else { return }
             let context = WKWebExtensionContext(for: found)
             // The Chrome id names the extension's storage, so it survives updates and relaunches.
             context.uniqueIdentifier = entry.id
+            // And its address stays the same, so what its pages and worker keep in website storage
+            // survives too. WebKit picks a new one each launch unless told.
+            context.baseURL = Self.baseURL(for: entry.id)
             #if DEBUG
             context.isInspectable = true
             #endif
@@ -205,23 +234,51 @@ final class ExtensionStore: NSObject {
             }
             try controller.load(context)
             contexts[entry.id] = context
+            errorObservers[entry.id] = NotificationCenter.default.addObserver(
+                forName: WKWebExtensionContext.errorsDidUpdateNotification, object: context, queue: .main
+            ) { [weak self, weak context] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let context else { return }
+                    for problem in context.errors {
+                        self.log.notice("\(entry.name, privacy: .public) reported: \(problem.localizedDescription, privacy: .public)")
+                    }
+                }
+            }
             for problem in found.errors + context.errors {
-                log.notice("\(entry.name): \(problem.localizedDescription)")
+                log.notice("\(entry.name, privacy: .public): \(problem.localizedDescription, privacy: .public)")
             }
             if found.hasBackgroundContent {
                 context.loadBackgroundContent { [log] error in
-                    if let error { log.error("\(entry.name) background: \(error.localizedDescription)") }
+                    if let error { log.error("\(entry.name, privacy: .public) background: \(error.localizedDescription, privacy: .public)") }
                 }
             }
-            log.notice("Loaded \(entry.name) \(entry.version) at \(context.baseURL.absoluteString)")
+            log.notice("Loaded \(entry.name, privacy: .public) \(entry.version, privacy: .public) at \(context.baseURL.absoluteString, privacy: .public)")
             buttonGeneration += 1
         } catch {
-            log.error("Couldn't load \(entry.name): \(error.localizedDescription)")
+            log.error("Couldn't load \(entry.name, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// What to load: the prepared copy, made now if it isn't there or is out of date. If it can't
+    /// be made the extension runs as downloaded, and WebKit does what it can with it.
+    private func runnable(_ id: String) async -> URL {
+        let archive = Self.archive(id), folder = Self.prepared(id)
+        if ExtensionCompat.isCurrent(folder) { return folder }
+        do {
+            try await Task.detached(priority: .userInitiated) {
+                try ExtensionCompat.prepare(archive: archive, into: folder)
+            }.value
+            return folder
+        } catch {
+            log.error("Couldn't prepare \(id, privacy: .public): \(String(describing: error), privacy: .public)")
+            return archive
         }
     }
 
     private func unload(_ id: String) {
         guard let context = contexts.removeValue(forKey: id) else { return }
+        errorObservers.removeValue(forKey: id).map(NotificationCenter.default.removeObserver)
+        heartbeats.removeValue(forKey: id)?.disconnect()
         try? controller.unload(context)
         buttonGeneration += 1
     }
@@ -293,14 +350,186 @@ final class ExtensionStore: NSObject {
         buttonGeneration += 1
     }
 
+    /// A window opened. WebKit learns of the windows that exist when an extension loads and only
+    /// hears of the rest here. A window it never heard of has no tabs, and a page in it can't be
+    /// matched to a tab, so its content scripts get "Tab not found" for every message they send.
+    func windowOpened(_ id: UUID) {
+        pruneClosedWindows()
+        guard !contexts.isEmpty else { return }
+        controller.didOpenWindow(window(for: id))
+    }
+
+    /// Tells WebKit about windows that have gone, so it doesn't keep answering for them.
+    private func pruneClosedWindows() {
+        let gone = windows.filter { library?.window(id: $0.key) == nil }
+        for (id, closed) in gone {
+            windows[id] = nil
+            activeTabs[id] = nil
+            if !contexts.isEmpty { controller.didCloseWindow(closed) }
+        }
+    }
+
     func windowFocused(_ id: UUID) {
         guard !contexts.isEmpty else { return }
         controller.didFocusWindow(window(for: id))
     }
 
     func tabChanged(_ id: UUID, _ properties: WKWebExtension.TabChangedProperties) {
-        guard !contexts.isEmpty, !properties.isEmpty, let known = tabs[id] else { return }
+        guard !contexts.isEmpty, !properties.isEmpty else { return }
+        // A tab restored at launch can miss being opened in WebKit: its window was announced
+        // before the tab was back in it, and a restored tab isn't a new one. WebKit then can't
+        // match its page to a tab, and every message the page's content scripts send fails with
+        // "Tab not found". So a tab that starts loading is opened too; WebKit ignores the repeat
+        // for one it already has.
+        if properties.contains(.loading), library?.tab(id: id) != nil {
+            controller.didOpenTab(tab(for: id))
+        }
+        guard let known = tabs[id] else { return }
         controller.didChangeTabProperties(properties, for: known)
+        // A page loading is when content scripts want their worker.
+        if properties.contains(.loading) { checkWorkers() }
+    }
+
+    // MARK: Keeping workers running
+
+    /// WebKit's tracking prevention clears the website data of sites a person hasn't used lately,
+    /// and an extension's service worker counts as one of those sites. Its registration goes, the
+    /// worker stops, and WebKit, which still thinks it's running, delivers nothing to it until the
+    /// extension loads again: no message from a page, no event. Proton Pass's popup notices and
+    /// reloads itself; its pages never do. The sweep comes a few seconds after launch and about
+    /// hourly after.
+    ///
+    /// So while pages load, Spine pings each worker on the port it opened as it started (see
+    /// ExtensionCompat). One that doesn't answer is asked to load. A worker WebKit put away on its
+    /// own (it does when it's had nothing to do for a while) starts again and opens a new port.
+    /// One that's gone while WebKit thinks it's running stays silent, and its extension is
+    /// reloaded. The registration in website data can't tell the two apart: after a sweep it's
+    /// missing even while the worker runs.
+    private func checkWorkers() {
+        let now = ContinuousClock.now
+        guard now - lastWorkerCheck > .seconds(10) else { return }
+        lastWorkerCheck = now
+        Task { await reviveWorkers() }
+    }
+
+    private func reviveWorkers() async {
+        let workers = contexts.filter { !reviving.contains($0.key) && Self.runsServiceWorker($0.value.webExtension) }
+        for (id, context) in workers {
+            if await answers(id) { continue }
+            try? await context.loadBackgroundContent()
+            if await answersSoon(id) { continue }
+            #if DEBUG
+            log.notice("Worker \(id, privacy: .public) doesn't answer; port \(self.heartbeats[id] == nil ? "none" : "open", privacy: .public)")
+            #endif
+            if contexts[id] === context { revive(id) }
+        }
+    }
+
+    /// Whether the worker answers a ping within two seconds.
+    private func answers(_ id: String) async -> Bool {
+        guard let port = heartbeats[id], !port.isDisconnected else { return false }
+        let token = UUID()
+        return await withCheckedContinuation { continuation in
+            pings[id, default: [:]][token] = continuation
+            port.sendMessage("ping") { [weak self] error in
+                guard error != nil else { return }
+                MainActor.assumeIsolated { self?.settle(id, token, false) }
+            }
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                settle(id, token, false)
+            }
+        }
+    }
+
+    /// Whether a worker just asked to load answers within a few seconds, on the port it opens.
+    private func answersSoon(_ id: String) async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(6)
+        while ContinuousClock.now < deadline {
+            if await answers(id) { return true }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return false
+    }
+
+    private func settle(_ id: String, _ token: UUID, _ alive: Bool) {
+        pings[id]?.removeValue(forKey: token)?.resume(returning: alive)
+    }
+
+    /// A worker's heartbeat port: kept until it closes or a newer one replaces it.
+    fileprivate func heartbeatConnected(_ port: WKWebExtension.MessagePort, for context: WKWebExtensionContext) -> Bool {
+        guard port.applicationIdentifier == ExtensionCompat.heartbeatName,
+              let id = contexts.first(where: { $0.value === context })?.key else { return false }
+        let previous = heartbeats[id]
+        heartbeats[id] = port
+        previous?.disconnect()
+        port.messageHandler = { [weak self] message, _ in
+            guard message as? String == "pong" else { return }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                for token in Array((self.pings[id] ?? [:]).keys) { self.settle(id, token, true) }
+            }
+        }
+        port.disconnectHandler = { [weak self, weak port] _ in
+            MainActor.assumeIsolated {
+                guard let self, let port, self.heartbeats[id] === port else { return }
+                self.heartbeats[id] = nil
+            }
+        }
+        return true
+    }
+
+    /// Reloads an extension whose worker WebKit lost: its context unloaded, then loaded again.
+    /// Loaded again straight away, WebKit starts the new worker in the process the old one ran in,
+    /// which by then has no extension in it, so the worker gets no `chrome` and fails. Twelve
+    /// seconds is long enough for WebKit to retire that process; the worker then starts in a new
+    /// one. At most once a minute, in case reloading doesn't bring it back.
+    private func revive(_ id: String) {
+        let now = ContinuousClock.now
+        if let last = lastRevival[id], now - last < .seconds(60) { return }
+        guard let context = contexts[id] else { return }
+        lastRevival[id] = now
+        reviving.insert(id)
+        let name = context.webExtension.displayName ?? id
+        log.notice("\(name, privacy: .public): its worker stopped, reloading")
+        do {
+            try controller.unload(context)
+        } catch {
+            log.error("Couldn't unload \(name, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            reviving.remove(id)
+            return
+        }
+        buttonGeneration += 1
+        Task {
+            try? await Task.sleep(for: .seconds(12))
+            reviving.remove(id)
+            // Removed or turned off in the meantime: it stays unloaded.
+            guard contexts[id] === context else { return }
+            do {
+                try controller.load(context)
+                context.loadBackgroundContent { [log] error in
+                    if let error { log.error("\(name, privacy: .public) background: \(error.localizedDescription, privacy: .public)") }
+                }
+                log.notice("\(name, privacy: .public) reloaded")
+            } catch {
+                log.error("Couldn't reload \(name, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                unload(id)
+            }
+            buttonGeneration += 1
+        }
+    }
+
+    private static func runsServiceWorker(_ found: WKWebExtension) -> Bool {
+        found.hasBackgroundContent && (found.manifest["background"] as? [String: Any])?["service_worker"] != nil
+    }
+
+    /// An extension's address, the same every launch: a UUID made from its Chrome id.
+    private static func baseURL(for id: String) -> URL {
+        var bytes = Array(SHA256.hash(data: Data("spine-extension:\(id)".utf8)).prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        let uuid = NSUUID(uuidBytes: bytes).uuidString.lowercased()
+        return URL(string: "webkit-extension://\(uuid)/")!
     }
 
     fileprivate func buttonChanged() { buttonGeneration += 1 }
@@ -332,7 +561,9 @@ final class ExtensionStore: NSObject {
 
     /// Test-only, for a Mac no one can see: SPINE_EXTENSION_PROBE is JavaScript run in the page in
     /// front once extensions have settled, and SPINE_PRESS_EXTENSION an id whose button gets
-    /// pressed. Both report to the log.
+    /// pressed. Both report to the log. SPINE_PROBE_URL opens that page first, SPINE_PROBE_DELAY
+    /// waits that many seconds for it (8 if unset), and SPINE_POPUP_PROBE is JavaScript run in
+    /// the popup once it opens.
     private func probe() async {
         let environment = ProcessInfo.processInfo.environment
         guard environment["SPINE_EXTENSION_PROBE"] != nil || environment["SPINE_PRESS_EXTENSION"] != nil else { return }
@@ -340,14 +571,23 @@ final class ExtensionStore: NSObject {
         guard let library, let window = library.activeWindow else { return log.notice("Probe: no window") }
         // A window on a blank tab gets a page to try.
         let tabID: UUID
-        if let tab = window.focusedTab, tab.url != nil {
+        // SPINE_PROBE_URL opens that page instead of using the tab in front.
+        let wanted = environment["SPINE_PROBE_URL"].flatMap(URL.init(string:))
+        if wanted == nil, let tab = window.focusedTab, tab.url != nil {
             tabID = tab.id
             library.engine.reload(tabID)
         } else {
-            tabID = window.newTab(url: URL(string: "https://en.wikipedia.org/wiki/WebKit")).id
+            tabID = window.newTab(url: wanted ?? URL(string: "https://en.wikipedia.org/wiki/WebKit")).id
             window.isCommandBarOpen = false
         }
-        try? await Task.sleep(for: .seconds(8))
+        try? await Task.sleep(for: .seconds(Double(environment["SPINE_PROBE_DELAY"] ?? "") ?? 8))
+        // What WebKit knows of our tabs, for "Tab for page N was not found" in the log.
+        for (id, context) in contexts {
+            let known = context.openTabs.compactMap { $0 as? ExtensionTab }
+            let probed = tab(for: tabID)
+            let withViews = known.filter { $0.webView(for: context) != nil }.count
+            log.notice("Tabs \(id, privacy: .public): open \(context.openTabs.count), with a page \(withViews), probe tab known \(known.contains { $0 === probed }), probe tab page \(probed.webView(for: context) != nil), windows \(context.openWindows.count)")
+        }
         if let script = environment["SPINE_EXTENSION_PROBE"], let view = library.engine.loadedView(tabID) {
             let answer = try? await view.evaluateJavaScript(script)
             log.notice("Probe: \(String(describing: answer), privacy: .public) at \(view.url?.absoluteString ?? "nowhere", privacy: .public)")
@@ -359,6 +599,25 @@ final class ExtensionStore: NSObject {
             #if os(macOS)
             let popover = contexts[id]?.action(for: tab(for: tabID))?.popupPopover
             log.notice("Probe popup: shown \(popover?.isShown ?? false), size \(String(describing: popover?.contentSize), privacy: .public)")
+            let text = try? await contexts[id]?.action(for: tab(for: tabID))?.popupWebView?.evaluateJavaScript(environment["SPINE_POPUP_PROBE"] ?? "(document.body && document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 300)")
+            log.notice("Probe popup text: \(String(describing: text), privacy: .public)")
+            if let label = environment["SPINE_POPUP_CLICK"] {
+                let literal = (try? String(data: JSONEncoder().encode(label), encoding: .utf8)) ?? "\"\""
+                let clicked = try? await contexts[id]?.action(for: tab(for: tabID))?.popupWebView?.evaluateJavaScript(
+                    "(function(){ var el = Array.from(document.querySelectorAll('button,a,[role=button]')).find(function(e){ return (e.textContent||'').trim().indexOf(\(literal)) === 0 }); if (el) { el.click(); return 'clicked' } return 'no such button' })()"
+                )
+                log.notice("Probe click \(label, privacy: .public): \(String(describing: clicked), privacy: .public)")
+                try? await Task.sleep(for: .seconds(10))
+                if let front = library.activeWindow?.focusedTab, let view = library.engine.loadedView(front.id) {
+                    let report = try? await view.evaluateJavaScript(environment["SPINE_AFTER_CLICK_PROBE"] ?? "document.title")
+                    log.notice("Probe after click: \(view.url?.absoluteString ?? "nowhere", privacy: .public) → \(String(describing: report), privacy: .public)")
+                    if let second = environment["SPINE_AFTER_CLICK_PROBE_LATER"] {
+                        try? await Task.sleep(for: .seconds(5))
+                        let later = try? await view.evaluateJavaScript(second)
+                        log.notice("Probe later: \(String(describing: later), privacy: .public)")
+                    }
+                }
+            }
             DebugSnapshot.captureNow()
             // Where the popup is on screen, then whether a real click inside it reaches its page.
             let action = contexts[id]?.action(for: tab(for: tabID))
@@ -444,6 +703,22 @@ extension ExtensionStore: WKWebExtensionControllerDelegate {
         completionHandler: @escaping (Set<WKWebExtension.MatchPattern>, Date?) -> Void
     ) {
         completionHandler(matchPatterns, nil)
+    }
+
+    /// The only app here is Spine itself, and the only port it takes is a worker's heartbeat.
+    func webExtensionController(
+        _ controller: WKWebExtensionController,
+        connectUsing port: WKWebExtension.MessagePort,
+        for extensionContext: WKWebExtensionContext,
+        completionHandler: @escaping ((any Error)?) -> Void
+    ) {
+        if heartbeatConnected(port, for: extensionContext) {
+            completionHandler(nil)
+        } else {
+            completionHandler(NSError(domain: "Spinebrowser.Extensions", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "There's no app called \(port.applicationIdentifier ?? "that") here."
+            ]))
+        }
     }
 
     func webExtensionController(_ controller: WKWebExtensionController, didUpdate action: WKWebExtension.Action, forExtensionContext context: WKWebExtensionContext) {
