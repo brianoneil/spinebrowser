@@ -88,7 +88,7 @@ struct ReaderBook: View {
                     onState: { progress, page, pages in
                         store.library.readerMoved(tab.id, progress: progress, page: page, pages: pages)
                     },
-                    onLink: { url in store.followReaderLink(url, in: tab.id) },
+                    onLink: { url, forceNewTab in store.followReaderLink(url, in: tab.id, forceNewTab: forceNewTab) },
                     onPeek: { url in store.openGlance(url, from: tab.id, origin: WebContainerView.recentPress) }
                 )
                 .frame(width: width * 2 + gap, height: max(0, size.height - Self.top - Self.bottom))
@@ -265,7 +265,7 @@ struct ReaderTabletop: View {
                     onState: { progress, page, pages in
                         store.library.readerMoved(tab.id, progress: progress, page: page, pages: pages)
                     },
-                    onLink: { url in store.followReaderLink(url, in: tab.id) },
+                    onLink: { url, forceNewTab in store.followReaderLink(url, in: tab.id, forceNewTab: forceNewTab) },
                     onPeek: { url in store.openGlance(url, from: tab.id, origin: WebContainerView.recentPress) }
                 )
                 .frame(width: width, height: pageHeight)

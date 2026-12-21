@@ -8,15 +8,10 @@ extension BrowserStore {
         isHistoryOpen = true
     }
 
-    /// The tab already on this page in the Space in front, or an Essential on it.
-    func openTab(showing url: URL) -> BrowserTab? {
-        let spaceID = focusedPane.spaceID
-        let page = History.key(for: url) ?? url
-        return tabs.first { tab in
-            guard !tab.isBookmarklet, tab.tier == .essential || tab.spaceID == spaceID,
-                  let current = currentURL(for: tab) else { return false }
-            return (History.key(for: current) ?? current) == page
-        }
+    /// The tab already on this page in the Space in front, or an Essential on it. `besides` leaves
+    /// out the tab you're in; the newest used tab wins when more than one shows the page.
+    func openTab(showing url: URL, besides excluded: UUID? = nil, in spaceID: UUID? = nil) -> BrowserTab? {
+        library.existingTab(showing: url, in: spaceID ?? focusedPane.spaceID, besides: excluded)
     }
 
     /// A page picked from history opens as a new Today tab in the Space in front. One that's

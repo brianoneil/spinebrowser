@@ -63,6 +63,17 @@ enum Platform {
         #endif
     }
 
+    /// Whether Command is down right now. On the command bar it asks for a fresh tab instead of
+    /// switching to one that already has the page. iPad keyboards come through the web view's
+    /// navigation action instead.
+    static var commandKeyHeld: Bool {
+        #if os(macOS)
+        (NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags).contains(.command)
+        #else
+        false
+        #endif
+    }
+
     /// A link the web view can't show goes to whatever app owns its scheme.
     static func openExternally(_ url: URL) {
         #if os(macOS)

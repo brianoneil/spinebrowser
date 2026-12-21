@@ -664,6 +664,18 @@ extension WebEngine: WKNavigationDelegate {
         url.scheme.map { pageSchemes.contains($0.lowercased()) } ?? true
     }
 
+    /// Command-click or a middle click asks for a fresh copy even when the page is already open.
+    static func opensCopy(_ action: WKNavigationAction) -> Bool {
+        #if os(macOS)
+        return TabReuse.opensCopy(
+            command: action.modifierFlags.contains(.command), middleButton: action.buttonNumber != 0
+        )
+        #else
+        let middle = !action.buttonNumber.isEmpty && action.buttonNumber != .primary
+        return TabReuse.opensCopy(command: action.modifierFlags.contains(.command), middleButton: middle)
+        #endif
+    }
+
     /// Hands a link the web can't show to the app that handles it. Frames inside a page can't,
     /// so an ad's iframe can't throw you into another app.
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
@@ -679,6 +691,20 @@ extension WebEngine: WKNavigationDelegate {
            let tabID = glancesOffSite(url, from: webView) {
             library?.peek(url, from: tabID, origin: WebContainerView.recentPress)
             return .cancel
+        }
+        // A clicked link to a page already open in this Space comes forward instead of opening a
+        // copy. Command-click and middle-click still ask for a new tab.
+        if navigationAction.navigationType == .linkActivated, navigationAction.targetFrame?.isMainFrame ?? false,
+           Self.isPage(url), !isGlance(webView), let sourceID = tabID(for: webView),
+           let spaceID = library?.space(forTab: sourceID) {
+            if Self.opensCopy(navigationAction) {
+                library?.pageOpened(url, from: sourceID)
+                return .cancel
+            }
+            if let existing = library?.existingTab(showing: url, in: spaceID, besides: sourceID) {
+                library?.reuseTab(existing.id, from: sourceID)
+                return .cancel
+            }
         }
         guard !Self.isPage(url), library?.extensions.controller.extensionContext(for: url) == nil else { return .allow }
         if navigationAction.targetFrame?.isMainFrame ?? true {
@@ -759,6 +785,10 @@ extension WebEngine {
         }
         if let tabID = glancesOffSite(url, from: webView) {
             library?.peek(url, from: tabID, origin: WebContainerView.recentPress)
+        } else if navigationAction.navigationType == .linkActivated, !Self.opensCopy(navigationAction),
+                  let sourceID = tabID(for: webView), let spaceID = library?.space(forTab: sourceID),
+                  let existing = library?.existingTab(showing: url, in: spaceID, besides: sourceID) {
+            library?.reuseTab(existing.id, from: sourceID)
         } else if isGlance(webView), Self.isPage(url) {
             // A Glance stays one page: a new window from it opens in the same card.
             webView.load(URLRequest(url: url))

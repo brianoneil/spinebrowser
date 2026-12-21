@@ -151,6 +151,13 @@ final class BrowserStore {
     /// Which pane shows this tab, if any.
     func paneIndex(showing tabID: UUID) -> Int? { panes.firstIndex { $0.tabID == tabID } }
 
+    /// The Space a tab's page belongs to in this window: its pane's Space when shown, otherwise
+    /// the tab's own, or the focused Space for an Essential.
+    func spaceID(showing tabID: UUID) -> UUID? {
+        if let index = paneIndex(showing: tabID) { return panes[index].spaceID }
+        return tab(id: tabID)?.spaceID ?? focusedPane.spaceID
+    }
+
     var shownPair: TabPair? { pair(id: shownPairID) }
     /// Where the divider of the Pair on screen rests, as a share of the page row. Nil is the middle,
     /// which on the Duo is the fold.
@@ -441,6 +448,8 @@ final class BrowserStore {
             routeIncoming(url, to: spaceID)
         } else if let tab = focusedTab, currentURL(for: tab) == nil {
             open(url)
+        } else if let existing = openTab(showing: url, besides: focusedTab?.id) {
+            reuse(existing.id)
         } else {
             newTab(url: url)
         }
@@ -453,6 +462,12 @@ final class BrowserStore {
         // A blank tab waiting for an address would otherwise take the link; leaving the Space, it goes.
         let blank = focusedTab.flatMap { tab in
             currentURL(for: tab) == nil && tab.tier == .today && pair(containing: tab.id) == nil ? tab : nil
+        }
+        if let existing = library.existingTab(showing: url, in: spaceID, besides: blank?.id) {
+            switchSpace(to: spaceID)
+            select(existing.id)
+            if let blank { close(blank.id) }
+            return
         }
         let tab = library.insertTab(url: url, spaceID: spaceID)
         lastTabBySpace[spaceID] = tab.id
@@ -467,9 +482,20 @@ final class BrowserStore {
         open(url)
     }
 
-    func open(_ url: URL) {
+    /// Goes to a URL. A page already open in this Space or an Essential comes forward instead of
+    /// opening a copy. `forceNewTab` asks for a fresh tab when the page you're on has somewhere to
+    /// stay; `reuseExisting` false keeps the old behavior for a search that happens to match a tab.
+    func open(_ url: URL, forceNewTab: Bool = false, reuseExisting: Bool = true) {
         // A script address is never somewhere to go.
         guard !Bookmarklet.isScript(url) else { return }
+        if reuseExisting, !forceNewTab, let existing = openTab(showing: url, besides: focusedTab?.id) {
+            reuse(existing.id)
+            return
+        }
+        if forceNewTab, let tab = focusedTab, currentURL(for: tab) != nil {
+            newTab(url: url)
+            return
+        }
         if let tab = focusedTab {
             library.setURL(url, for: tab.id)
             engine.load(url, in: tab.id)
@@ -478,6 +504,16 @@ final class BrowserStore {
         } else {
             newTab(url: url)
         }
+    }
+
+    /// Shows a tab that already has the page. A blank Today tab you were typing in goes when it
+    /// would otherwise be left behind.
+    func reuse(_ tabID: UUID) {
+        guard tabID != focusedTab?.id else { return }
+        if let focused = focusedTab, currentURL(for: focused) == nil, focused.tier == .today, !isPair {
+            close(focused.id)
+        }
+        select(tabID)
     }
 
     /// Closing a tab in a Pair takes the Pair apart and leaves its partner on screen alone.
@@ -948,8 +984,16 @@ final class BrowserStore {
     }
 
     /// A link followed from Reader leaves Reader and loads in the tab, as it would on the page.
-    func followReaderLink(_ url: URL, in tabID: UUID) {
+    func followReaderLink(_ url: URL, in tabID: UUID, forceNewTab: Bool = false) {
         library.closeReader(tabID)
+        if !forceNewTab, let existing = openTab(showing: url, besides: tabID) {
+            reuse(existing.id)
+            return
+        }
+        if forceNewTab {
+            open(url, forceNewTab: true)
+            return
+        }
         engine.load(url, in: tabID)
         library.touch(tabID)
     }

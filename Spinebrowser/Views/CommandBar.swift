@@ -145,9 +145,10 @@ struct CommandBar: View {
     }
 
     private func run(_ result: CommandResult) {
+        let forceNewTab = Platform.commandKeyHeld
         withAnimation(Motion.spring(reduce: reduceMotion)) {
             store.isCommandBarOpen = false
-            CommandModel.run(result, in: store)
+            CommandModel.run(result, in: store, forceNewTab: forceNewTab)
         }
     }
 
@@ -309,6 +310,9 @@ struct CommandResult: Identifiable {
     var spokenTitle: String?
     /// Other words the command answers to, matched like its title.
     var keywords: String?
+    /// Whether opening this result switches to a tab that already shows its page. A search always
+    /// runs, even when an earlier search left the same results page open.
+    var reusesOpenTab = true
 
     var isArchive: Bool {
         if case .archived = kind { return true }
@@ -336,8 +340,18 @@ enum CommandModel {
         }
 
         // The address the field finished leads, or else the address as typed: Return goes
-        // where the field says.
-        let top = query.isEmpty ? nil : completion?.result ?? goTo(query, in: store)
+        // where the field says. An address already open as a tab comes forward instead, the way
+        // Arc's command bar switches instead of opening a copy.
+        let leading = query.isEmpty ? nil : completion?.result ?? goTo(query, in: store)
+        let top: CommandResult? = leading.map { result in
+            guard case .open(let url) = result.kind,
+                  let tab = store.openTab(showing: url, besides: store.focusedTab?.id) else { return result }
+            return CommandResult(
+                id: "switch-\(tab.id)", kind: .tab(tab), title: tab.displayTitle,
+                subtitle: place(of: tab, in: store), trailing: "Switch",
+                spokenTitle: "Switch to \(tab.displayTitle)"
+            )
+        }
         let topTabID: UUID? = if case .tab(let tab) = top?.kind { tab.id } else { nil }
         let tabs = openTabs(matching: query, in: store).filter { result in
             guard case .tab(let tab) = result.kind else { return true }
@@ -679,7 +693,10 @@ enum CommandModel {
             // Go-to is the top hit; searching stays here as the fallback.
             if let url = store.settings.destination(for: query), NavigationInput.explicitURL(query) == nil {
                 results.append(
-                    CommandResult(id: "search", kind: .open(url), title: "Search “\(query)”\(side)", symbol: "magnifyingglass")
+                    CommandResult(
+                        id: "search", kind: .open(url), title: "Search “\(query)”\(side)",
+                        symbol: "magnifyingglass", reusesOpenTab: false
+                    )
                 )
             }
         }
@@ -807,16 +824,21 @@ enum CommandModel {
         return bestTab < strongMatch
     }
 
-    static func run(_ result: CommandResult, in store: BrowserStore) {
+    static func run(_ result: CommandResult, in store: BrowserStore, forceNewTab: Bool = false) {
         switch result.kind {
-        case .tab(let tab): store.select(tab.id)
-        case .open(let url): store.open(url)
-        case .visit(let visit): store.open(visit.url)
-        case .remote(let url): store.open(url)
+        case .tab(let tab):
+            if forceNewTab, let url = store.library.currentURL(for: tab) ?? tab.url {
+                store.open(url, forceNewTab: true)
+            } else {
+                store.reuse(tab.id)
+            }
+        case .open(let url): store.open(url, forceNewTab: forceNewTab, reuseExisting: result.reusesOpenTab)
+        case .visit(let visit): store.open(visit.url, forceNewTab: forceNewTab)
+        case .remote(let url): store.open(url, forceNewTab: forceNewTab)
         case .pasteAndGo:
             // Reading the clipboard is what raises iOS's paste alert, so it waits for the tap.
             if let url = Clipboard.firstLink() {
-                store.open(url)
+                store.open(url, forceNewTab: forceNewTab)
             }
         case .archived(let item): store.restore(item.id)
         case .pin(let id): store.setTier(.pinned, for: id)

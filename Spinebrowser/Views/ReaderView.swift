@@ -34,7 +34,7 @@ struct ReaderWebView {
     /// Scroll-flow insets: room above the article for the chip and the pill.
     var topInset: CGFloat = 76
     var onState: (Double, Int, Int) -> Void = { _, _, _ in }
-    var onLink: (URL) -> Void = { _ in }
+    var onLink: (URL, Bool) -> Void = { _, _ in }
     var onPeek: (URL) -> Void = { _ in }
     /// Reading down hides the pill; pulling back up shows it.
     var onReadingDown: (Bool) -> Void = { _ in }
@@ -331,7 +331,7 @@ final class ReaderPageController: NSObject, WKNavigationDelegate, WKUIDelegate {
         guard let url = action.request.url else { return .cancel }
         if url.scheme == "about" { return .allow }
         if action.navigationType == .linkActivated, action.targetFrame?.isMainFrame ?? true {
-            parent?.onLink(url)
+            parent?.onLink(url, WebEngine.opensCopy(action))
         }
         return .cancel
     }
@@ -409,7 +409,7 @@ struct ReaderPage: View {
                         onState: { progress, page, pages in
                             store.library.readerMoved(tab.id, progress: progress, page: page, pages: pages)
                         },
-                        onLink: { url in store.followReaderLink(url, in: tab.id) },
+                        onLink: { url, forceNewTab in store.followReaderLink(url, in: tab.id, forceNewTab: forceNewTab) },
                         onPeek: { url in store.openGlance(url, from: tab.id, origin: WebContainerView.recentPress) },
                         onReadingDown: { down in store.setAddressHidden(down, for: tab.id) }
                     )

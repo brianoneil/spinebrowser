@@ -128,7 +128,7 @@ Arc's Cmd-T, reimagined for touch:
 - Single field for: URL entry, web search (configurable engine), open-tab search/switching, archive search, and **commands** ("pin tab", "move to space", "split", "archive all today tabs").
 - Fuzzy matching across tabs and history; shows which pane a result will open in (defaults to active pane).
 - **Opening the bar.** Before you type, the bar shows where you're likely headed. A link on the clipboard gets its own row, **Go to copied link**. Below it come open tabs, then **Frequent** (sites you keep coming back to) and **Recent** (pages you were on lately that aren't open now), then a few commands. Anything already open as a tab switches to it instead of opening a copy.
-- **Top hit.** Type an address and it's the first, highlighted row, every time: a quiet arrow, then the address a size up from the rows around it. The destination is the point, so no "Go to" label competes with it; in a Pair the subtitle names the window it lands in. Return takes you there, even when an open tab's letters happen to line up.
+- **Top hit.** Type an address and it's the first, highlighted row, every time: a quiet arrow, then the address a size up from the rows around it. The destination is the point, so no "Go to" label competes with it; in a Pair the subtitle names the window it lands in. Return takes you there, even when an open tab's letters happen to line up. When that exact page is already open as a tab in this Space or an Essential, the top hit is that tab, marked **Switch**, and Return brings it forward instead of opening a copy (§4.27). Hold ⌘ on Return to open a new tab anyway.
 - **The field finishes the address.** Type the start of a place you've been and the field fills in the rest, tinted to match the top hit, with the cursor waiting after what you typed: "nyt" → nyt*imes.com*, "wik" → wik*ipedia.org* (any part of the host can start it), "nytimes.com/se" → a section you read once you've typed the slash. Keep typing and the suggestion follows along; the first Backspace takes back only the suggestion, and nothing fills back in until you type again; moving the cursor into it keeps it; Return goes where the field says, and the top hit row shows the same place.
   - **What can complete.** An open tab in this Space or Essentials, which switches to that tab instead of opening a copy. Otherwise a site you've visited twice, or once today or within the hour, so a site you just found completes the second time you reach for it. The search engine never completes.
   - **Commands keep their names.** A command whose name starts with what you typed beats history, so "set" still runs Settings. An open tab still completes, since switching to it is the point.
@@ -541,6 +541,16 @@ For people who build for the web: Spine's pages open to WebKit's Web Inspector. 
 - **Not here.** View Source, a console of Spine's own, user-agent switching and per-site developer modes.
 - **How.** Each page view's `isInspectable` follows the switch. On the Mac, Inspect Element comes from WebKit's `developerExtrasEnabled` preference, set by key-value coding, and a message handler that exists only while the switch is on tells the page's script to let ⌥-right-click through.
 - Design: no Paper board. The row is a Settings switch like the others.
+
+### 4.27 Reusing open tabs
+
+Arc switches to a page that's already open instead of making a second tab. Spine does the same.
+
+- **Links.** Clicking a link to a page already open in this Space or an Essential brings that tab forward instead of navigating or opening a copy. The exact page counts: the query is part of it, the `#fragment` isn't. When more than one tab shows it, the one used most recently wins; the tab you clicked in never counts as its own match.
+- **Entering an address.** The command bar's top hit is the open tab, marked **Switch**, when what you typed is already open. A search still searches, even if an earlier search left the same results page open.
+- **Forcing a copy.** ⌘-click or middle-click a link, or hold ⌘ on Return in the command bar, to open a new tab anyway. On a blank new tab, ⌘-Return still uses that tab.
+- **What stays in front.** A Glance from a Pinned or Essential tab still peeks; a link inside a Glance stays in the card. A script's `window.open` always gets its own tab, so sign-in windows keep their opener. Reader links follow the same rule. Links from other apps reuse an open tab too.
+- **How.** `TabReuse` in `Spinebrowser/Model/TabReuse.swift` decides the match; the command bar and `WebEngine`'s navigation and new-window delegates apply it. `Tools/TabReuseCheck` covers the rules.
 
 ### Explicitly out of MVP
 

@@ -121,6 +121,34 @@ final class Library {
 
     func currentURL(for tab: BrowserTab) -> URL? { runtime[tab.id]?.currentURL ?? tab.url }
 
+    /// The most recently used tab already showing this page in a Space or as an Essential.
+    func existingTab(showing url: URL, in spaceID: UUID, besides excluded: UUID? = nil) -> BrowserTab? {
+        let candidates = tabs.map { tab in
+            TabReuse.Candidate(
+                id: tab.id, url: currentURL(for: tab) ?? tab.url, tier: tab.tier,
+                spaceID: tab.spaceID, lastActiveAt: tab.lastActiveAt, isBookmarklet: tab.isBookmarklet
+            )
+        }
+        guard let found = TabReuse.existingTab(
+            for: url, in: spaceID, besides: excluded, among: candidates
+        ) else { return nil }
+        return tab(id: found.id)
+    }
+
+    /// Shows a tab that already has a link's page in the window showing `sourceTabID`, or the
+    /// active window when no page named one.
+    @discardableResult
+    func reuseTab(_ tabID: UUID, from sourceTabID: UUID? = nil) -> Bool {
+        guard let window = sourceTabID.flatMap(window(showing:)) ?? activeWindow else { return false }
+        window.reuse(tabID)
+        return true
+    }
+
+    /// The Space a tab belongs to for matching open pages, from its window when it has one.
+    func space(forTab tabID: UUID) -> UUID? {
+        window(showing: tabID)?.spaceID(showing: tabID) ?? tab(id: tabID)?.spaceID
+    }
+
     func pair(id: UUID?) -> TabPair? { pairs.first { $0.id == id } }
     func pair(containing tabID: UUID) -> TabPair? { pairs.first { $0.tabIDs.contains(tabID) } }
 
