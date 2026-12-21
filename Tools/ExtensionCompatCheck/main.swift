@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptCore
 
 // Self-check for ZipArchive and ExtensionCompat. Run it with run.sh.
 
@@ -76,6 +77,8 @@ do {
     let wrapper = read(folder.appendingPathComponent("background/spine-background.js"))
     check(wrapper.contains("importScripts(\"/spine-compat.js\", \"worker.js\")"), "the wrapper loads the script, then the worker, by relative path")
     check(read(folder.appendingPathComponent("background/worker.js")).hasPrefix("self.started = true;"), "the original worker is untouched")
+    check((m["permissions"] as? [String]) == ["storage", "nativeMessaging"], "a worker gets the permission for its heartbeat")
+    check((m["optional_permissions"] as? [String]) == ["tabs"], "listed once, when the extension had it as optional")
 
     let scripts = m["content_scripts"] as? [[String: Any]] ?? []
     check((scripts.first?["js"] as? [String]) == ["spine-compat.js", "content.js"], "a content script gets the script first")
@@ -88,6 +91,12 @@ do {
     check(read(folder.appendingPathComponent("options.html")).hasPrefix(tag), "a page with no head gets it at the top")
     check(!read(folder.appendingPathComponent("sandboxed.html")).contains("spine-compat"), "a sandboxed page is left alone")
 
+    let strict = read(folder.appendingPathComponent("idle-strict.js"))
+    check(strict.hasPrefix("/*! licence */\n\"use strict\";(function(g){") && strict.hasSuffix("requestIdleCallback(function () {});"),
+          "requestIdleCallback's stand-in goes after a script's comment and \"use strict\"")
+    check(read(folder.appendingPathComponent("idle-plain.js")).hasPrefix("(function(g){"), "and at the top of one without")
+    check(read(folder.appendingPathComponent("content.js")) == "document.title;", "a script that doesn't call it is untouched")
+
     // Preparing again changes nothing worse than the time it takes.
     try ExtensionCompat.prepare(archive: zips.appendingPathComponent("classic.zip"), into: folder)
     check(read(folder.appendingPathComponent("popup.html")).components(separatedBy: "spine-compat.js").count == 2, "preparing twice adds the script once")
@@ -99,12 +108,14 @@ do {
     let wrapper = read(folder.appendingPathComponent("spine-background.js"))
     check(wrapper == "import \"/spine-compat.js\";\nimport \"./sw.js\";\n", "a module worker starts through a module wrapper")
     check(((manifest(folder)["background"] as? [String: Any])?["type"] as? String) == "module", "its type stays module")
+    check((manifest(folder)["permissions"] as? [String]) == ["nativeMessaging"], "and the heartbeat permission")
 } catch { check(false, "prepares module.zip: \(error)") }
 
 do {
     let folder = scratch.appendingPathComponent("eventpage.spine")
     try ExtensionCompat.prepare(archive: zips.appendingPathComponent("eventpage.zip"), into: folder)
     check(((manifest(folder)["background"] as? [String: Any])?["scripts"] as? [String]) == ["spine-compat.js", "a.js", "b.js"], "an event page loads the script first")
+    check(manifest(folder)["permissions"] == nil, "an event page gets no heartbeat permission")
 } catch { check(false, "prepares eventpage.zip: \(error)") }
 
 do {
@@ -117,6 +128,69 @@ do {
     check(true, "an archive that can't be read throws")
     check(!fileManager.fileExists(atPath: scratch.appendingPathComponent("broken.spine").path), "and leaves no half-made copy behind")
 }
+
+// MARK: The script, run
+
+/// Runs the prepared script in a fresh JavaScriptCore context with a stand-in for the extension
+/// API, then `test`, and answers what `test` left in `result` once its promises settle.
+func run(_ setup: String, _ test: String) -> String {
+    let folder = scratch.appendingPathComponent("classic.spine")
+    let script = read(folder.appendingPathComponent("spine-compat.js"))
+    let context = JSContext()!
+    var problem: String?
+    context.exceptionHandler = { _, value in problem = value?.toString() }
+    context.evaluateScript("var self = this; var result = 'unset';\n" + setup)
+    context.evaluateScript(script)
+    context.evaluateScript(test)
+    if let problem { return "threw: \(problem)" }
+    return context.objectForKeyedSubscript("result")?.toString() ?? "nothing"
+}
+
+let api = """
+var saved = {};
+var heard = [];
+var listeners = [];
+var chrome = { runtime: {
+    id: "x", getManifest: function () { return { version: "2.0" }; },
+    onInstalled: { addListener: function (f) { listeners.push(f); }, removeListener: function () {}, hasListener: function () { return false; } }
+  },
+  storage: { local: {
+    get: function (key) { var out = {}; out[key] = saved[key]; return Promise.resolve(out); },
+    set: function (items) { for (var k in items) saved[k] = items[k]; return Promise.resolve(); }
+  } },
+  tabs: { getCurrent: function () { return Promise.resolve({ id: 1, url: currentURL }); } }
+};
+var browser = chrome;
+"""
+let fire = """
+chrome.runtime.onInstalled.addListener(function (details) { result = details.reason + " " + (details.previousVersion || "-"); });
+Promise.resolve().then(function () { listeners.forEach(function (f) { f({ reason: "install" }); }); });
+"""
+check(run(api + "var currentURL = '';", fire) == "install -", "a worker that never ran here hears install")
+check(run(api + "var currentURL = ''; saved.__spineInstalledVersion = '1.0';", fire) == "update 1.0", "one that ran an earlier version here hears an update")
+check(run(api + "var currentURL = ''; saved.__spineInstalledVersion = '2.0';", fire) == "unset", "a reload of the same version isn't an install at all")
+
+let native = api + """
+var currentURL = '';
+var ports = [];
+chrome.runtime.connectNative = function (name) {
+  var port = { name: name, sent: [], onMessage: { addListener: function (f) { port.heard = f; } }, postMessage: function (m) { port.sent.push(m); } };
+  ports.push(port);
+  return port;
+};
+"""
+check(run(native, "ports[0].heard('ping'); ports[0].heard('other'); result = ports.length + ' ' + ports[0].name + ' ' + ports[0].sent.join(',');") == "1 spine.worker pong",
+      "a worker opens one heartbeat port and answers a ping")
+check(run(native + "var document = {}; var location = { protocol: 'webkit-extension:', pathname: '/popup.html', href: 'webkit-extension://abc/popup.html' };", "result = String(ports.length);") == "0",
+      "a page opens none")
+
+let page = api + """
+var document = {};
+var location = { href: "webkit-extension://abc/popup.html#/items", protocol: "webkit-extension:", pathname: "/popup.html" };
+"""
+let current = "chrome.tabs.getCurrent().then(function (tab) { result = tab ? 'tab ' + tab.id : 'none'; });"
+check(run(page + "var currentURL = 'https://example.com/login';", current) == "none", "tabs.getCurrent() in a popup answers nothing, as in Chrome")
+check(run(page + "var currentURL = 'webkit-extension://abc/popup.html';", current) == "tab 1", "and in a tab showing the page, that tab")
 
 print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

@@ -27,6 +27,7 @@ page = "<!doctype html><html><head><meta charset=utf-8><title>t</title></head><b
 build("classic", {
     "manifest_version": 3, "name": "Classic", "version": "1.0",
     "background": {"service_worker": "background/worker.js"},
+    "permissions": ["storage"], "optional_permissions": ["nativeMessaging", "tabs"],
     "action": {"default_popup": "popup.html"},
     "options_ui": {"page": "options.html"},
     "sandbox": {"pages": ["sandboxed.html"]},
@@ -44,6 +45,8 @@ build("classic", {
     "options.html": "<p>no head here</p><script src=options.js></script>",
     "sandboxed.html": "<html><head></head><body>sandbox</body></html>",
     "popup.js": "// popup\n" + "y" * 20000,
+    "idle-strict.js": "/*! licence */\n\"use strict\";requestIdleCallback(function () {});",
+    "idle-plain.js": "requestIdleCallback(function () {});\n",
     "empty.txt": "",
     "assets/ünïcode ✓.txt": "unicode name",
     "deep/er/file.json": "{\"a\": 1}",
