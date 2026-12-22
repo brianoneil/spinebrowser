@@ -52,6 +52,9 @@ final class WebEngine: NSObject {
         super.init()
         // Main's cookie jar. Other profiles copy this configuration with a store of their own.
         configuration.websiteDataStore = PrivateRules.leaves(.websiteData, isPrivate: isPrivate) ? .default() : .nonPersistent()
+        #if os(macOS)
+        WebGeolocation.install(for: configuration)
+        #endif
         // Every page shares the extension controller, so content scripts reach all of them.
         // A private window runs no extensions.
         if PrivateRules.runsExtensions(isPrivate: isPrivate) { configuration.webExtensionController = library.extensions.controller }
@@ -808,6 +811,16 @@ extension WebEngine {
 }
 
 extension WebEngine: WKUIDelegate {
+    /// A page asking for your location: let WebKit put the question to you. Returning `.prompt`
+    /// shows WebKit's own site prompt; the system's location prompt follows on first use.
+    func webView(
+        _ webView: WKWebView,
+        requestGeolocationPermissionFor origin: WKSecurityOrigin,
+        initiatedBy frame: WKFrameInfo
+    ) async -> WKPermissionDecision {
+        .prompt
+    }
+
     #if os(iOS)
     /// Long-press a link to peek at it in a Glance over the other window. The system menu stays away.
     func webView(_ webView: WKWebView, contextMenuConfigurationFor elementInfo: WKContextMenuElementInfo) async -> UIContextMenuConfiguration? {

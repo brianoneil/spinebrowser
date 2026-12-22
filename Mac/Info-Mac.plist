@@ -20,6 +20,10 @@
 	<string>Spine saves downloads to your Downloads folder.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Spine shows pages that ask for your camera.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Spine shows pages that ask for your location.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Spine shows pages that ask for your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Spine shows pages that ask for your microphone.</string>
 </dict>
