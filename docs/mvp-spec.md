@@ -552,6 +552,18 @@ Arc switches to a page that's already open instead of making a second tab. Spine
 - **What stays in front.** A Glance from a Pinned or Essential tab still peeks; a link inside a Glance stays in the card. A script's `window.open` always gets its own tab, so sign-in windows keep their opener. Reader links follow the same rule. Links from other apps reuse an open tab too.
 - **How.** `TabReuse` in `Spinebrowser/Model/TabReuse.swift` decides the match; the command bar and `WebEngine`'s navigation and new-window delegates apply it. `Tools/TabReuseCheck` covers the rules.
 
+### 4.28 Location
+
+A page that wants your location has to ask, and you answer for that site.
+
+- **Two yeses.** The site asks first. The first time you allow any site, the system asks about Spine too.
+- **On the Mac, Allow lasts as long as the page stays loaded in that tab.** Reloading doesn't ask again. A new tab does. Nothing is saved.
+- **Frames ask as themselves.** A frame needs the page's permission before it can ask, and the prompt names the frame's own site and the page it's in.
+- **Background tabs wait.** The question comes up when you get to the tab.
+- **Location off for Spine in System Settings?** After you allow a site, Spine says so and opens the right pane.
+
+WebKit supplies the location on iPhone and iPad. On the Mac it has no source and no public way to add one, so Spine shows the prompt and a page script collects the position from Core Location. WebKit still checks every request first. `Tools/LocationCheck/run.sh` tests the rules against real pages.
+
 ### Explicitly out of MVP
 
 - AI features (Browse for Me, summaries, smart archive)

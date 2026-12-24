@@ -52,9 +52,6 @@ final class WebEngine: NSObject {
         super.init()
         // Main's cookie jar. Other profiles copy this configuration with a store of their own.
         configuration.websiteDataStore = PrivateRules.leaves(.websiteData, isPrivate: isPrivate) ? .default() : .nonPersistent()
-        #if os(macOS)
-        WebGeolocation.install(for: configuration)
-        #endif
         // Every page shares the extension controller, so content scripts reach all of them.
         // A private window runs no extensions.
         if PrivateRules.runsExtensions(isPrivate: isPrivate) { configuration.webExtensionController = library.extensions.controller }
@@ -81,6 +78,8 @@ final class WebEngine: NSObject {
             StoreMessageProxy(engine: self), contentWorld: .page, name: Self.storeMessage
         )
         #if os(macOS)
+        // WebKit has no location source of its own on the Mac.
+        WebGeolocation.shared.install(in: configuration.userContentController)
         // The Mac's long-press is the right mouse button. Links hand themselves to the app
         // before WebKit's own menu can open, so they can become a Glance.
         configuration.userContentController.addUserScript(
@@ -811,14 +810,18 @@ extension WebEngine {
 }
 
 extension WebEngine: WKUIDelegate {
-    /// A page asking for your location: let WebKit put the question to you. Returning `.prompt`
-    /// shows WebKit's own site prompt; the system's location prompt follows on first use.
+    /// A page asking for your location. WebKit has a prompt and a location source on iOS; on the
+    /// Mac both are Spine's.
     func webView(
         _ webView: WKWebView,
         requestGeolocationPermissionFor origin: WKSecurityOrigin,
         initiatedBy frame: WKFrameInfo
     ) async -> WKPermissionDecision {
+        #if os(macOS)
+        await WebGeolocation.shared.decide(frame, in: webView)
+        #else
         .prompt
+        #endif
     }
 
     #if os(iOS)
