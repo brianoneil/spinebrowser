@@ -10,14 +10,25 @@ func check(_ label: String, _ ok: Bool, _ detail: String = "") {
 
 /// Serves an empty page, or one with a frame on the other loopback host (another origin).
 final class Server {
-    let listener = try! NWListener(using: .tcp, on: 8791)
+    let listener = try! NWListener(using: .tcp, on: .any)
     func start() {
-        listener.newConnectionHandler = { connection in
+        listener.stateUpdateHandler = { [listener] state in
+            switch state {
+            case .ready:
+                guard let port = listener.port else { fatalError("Missing location test port") }
+                Task { @MainActor in await checkAll(base: "http://127.0.0.1:\(port)") }
+            case .failed(let error):
+                fatalError("Location test server failed: \(error)")
+            default: break
+            }
+        }
+        listener.newConnectionHandler = { [listener] connection in
+            guard let port = listener.port else { return }
             connection.start(queue: .main)
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
                 let path = String(data: data ?? Data(), encoding: .utf8)?.split(separator: " ").dropFirst().first ?? "/"
                 var html = "<!doctype html><title>t</title>"
-                let child = "http://localhost:8791/child"
+                let child = "http://localhost:\(port)/child"
                 if path == "/framed" { html += "<iframe src='\(child)'></iframe>" }
                 if path == "/framed-allowed" { html += "<iframe allow='geolocation' src='\(child)'></iframe>" }
                 if path == "/child" {
@@ -88,7 +99,7 @@ final class Page: NSObject, WKUIDelegate, WKNavigationDelegate {
 }
 
 @MainActor
-func checkAll() async {
+func checkAll(base: String) async {
     let location = WebGeolocation.shared
     location.usesTestLocation = true
     let feed = Task { @MainActor in
@@ -102,7 +113,7 @@ func checkAll() async {
 
     location.answerForTesting = { _ in true }
     var page = Page()
-    await page.load("http://127.0.0.1:8791/")
+    await page.load("\(base)/")
     let first = await page.locate()
     check("allowed page gets a position", first.hasPrefix("ok 1") && first.hasSuffix("true 20"), first)
     check("the person is asked once", page.asked == ["127.0.0.1"], "\(page.asked)")
@@ -127,10 +138,10 @@ func checkAll() async {
     check("a missing callback still throws", malformed == "TypeError", malformed)
 
     location.answerForTesting = { _ in false }
-    let again = await { await page.load("http://127.0.0.1:8791/"); return await page.locate() }()
+    let again = await { await page.load("\(base)/"); return await page.locate() }()
     check("a reload in the same tab doesn't ask twice", again.hasPrefix("ok"), again)
     page = Page()
-    await page.load("http://127.0.0.1:8791/")
+    await page.load("\(base)/")
     let refused = await page.locate()
     check("a refusal reaches the page as permission denied", refused == "error 1 true", refused)
     let raw = await page.run("const r = await webkit.messageHandlers.spineLocation.postMessage({kind:'next', after:0}); return JSON.stringify(r);")
@@ -138,12 +149,12 @@ func checkAll() async {
 
     location.answerForTesting = { _ in true }
     page = Page()
-    await page.load("http://127.0.0.1:8791/framed")
+    await page.load("\(base)/framed")
     try? await Task.sleep(for: .seconds(2))
     var heard = await page.run("return heard.sort().join();")
     check("a frame without permission is refused, unasked", heard == "error 1,raw refused" && page.asked.isEmpty, "\(heard) \(page.asked)")
     page = Page()
-    await page.load("http://127.0.0.1:8791/framed-allowed")
+    await page.load("\(base)/framed-allowed")
     try? await Task.sleep(for: .seconds(2))
     heard = await page.run("return heard.sort().join();")
     check("a frame given permission asks as itself", heard.hasPrefix("ok 1") || heard.hasPrefix("ok 2"), heard)
@@ -154,7 +165,7 @@ func checkAll() async {
     feed.cancel()
     try? await Task.sleep(for: .seconds(4))
     page = Page()
-    await page.load("http://127.0.0.1:8791/")
+    await page.load("\(base)/")
     let late = await page.locate("{timeout: 500}")
     check("a timeout with no position is code 3", late == "error 3 false", late)
 
@@ -165,5 +176,4 @@ func checkAll() async {
 NSApplication.shared.setActivationPolicy(.accessory)
 let server = Server()
 server.start()
-Task { @MainActor in await checkAll() }
 NSApplication.shared.run()
