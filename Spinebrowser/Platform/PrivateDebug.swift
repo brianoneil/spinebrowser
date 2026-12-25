@@ -167,7 +167,7 @@ enum PrivateDebug {
                 store.select(tab.id)
             }
         case "spine": if let state = SpineState(rawValue: argument) { store.setSpine(state) }
-        case "pair": store.togglePair()
+        case "pair": DebugFlags.toggleTestPair(store)
         case "reader": store.toggleReader()
         case "bar": store.isCommandBarOpen = true
         case "close-tab": store.closeFocusedTab()

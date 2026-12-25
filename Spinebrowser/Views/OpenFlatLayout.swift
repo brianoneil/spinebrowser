@@ -1,5 +1,24 @@
 import SwiftUI
 
+/// Keep the physical display separate from the width of a resizable desktop window.
+/// A closed cover on its side can be wider than an upright inner display.
+enum BrowserPosture: Equatable {
+    case compact, wide, book, tabletop
+
+    var canSplit: Bool { self == .wide || self == .book }
+
+    static func resolve(width: CGFloat, insets: EdgeInsets, ownBar: Bool,
+                        division: CGRect?, bent: Bool) -> Self {
+        if ownBar { return width >= Metrics.openMinimumWidth ? .wide : .compact }
+        if let division {
+            if division.width > division.height { return bent ? .tabletop : .compact }
+            return bent ? .book : .wide
+        }
+        // No inner panel. Count usable width, excluding a side toolbar or camera.
+        return width - insets.leading - insets.trailing >= Metrics.openMinimumWidth ? .wide : .compact
+    }
+}
+
 /// The open display, flat: cloth on the left (the Spine), paper in the middle (pages),
 /// the system column on the right. The crease is ignored while flat.
 struct OpenFlatLayout: View {
@@ -17,21 +36,26 @@ struct OpenFlatLayout: View {
 
     var body: some View {
         GeometryReader { geo in
-            let isOpenDisplay = geo.size.width >= Metrics.openMinimumWidth
+            let division = geo.reservedRegions(kind: .division, options: [.includeInactive]).first?.frame
+            let crease = geo.reservedRegions(kind: .division).first?.frame
+            let ownBar = Platform.drawsOwnToolbar
+            let posture = BrowserPosture.resolve(width: geo.size.width, insets: insets, ownBar: ownBar,
+                                                 division: crease ?? division, bent: crease != nil)
+            let isOpenDisplay = posture.canSplit
+            let tabletop = posture == .tabletop ? crease : nil
             // On the cover the Spine only exists as an overlay.
             let state: SpineState = isOpenDisplay ? store.spineState : .hidden
             // The docked Sidebar keeps the width it was dragged to, short of crowding the page.
             let widest = Self.widestSidebar(in: geo.size.width)
             let sidebarWidth = min(store.settings.sidebarWidth, widest)
             let resting = Self.width(for: state, sidebar: sidebarWidth)
-            let spineWidth = dragWidth ?? resting
-            let showsSidebar = dragWidth.map { $0 > 168 } ?? (state == .sidebar)
+            let spineWidth = isOpenDisplay ? (dragWidth ?? resting) : 0
+            let showsSidebar = isOpenDisplay && (dragWidth.map { $0 > 168 } ?? (state == .sidebar))
             let showsPair = store.isPair && isOpenDisplay
             let spring = Motion.spring(reduce: reduceMotion)
-            let hasFold = Self.hasFold(in: geo)
+            let hasFold = division != nil
             // iPad: the cloth runs under the status bar and the window controls; the page sits
             // below the app's own bar. The Duo's system column needs none of this.
-            let ownBar = Platform.drawsOwnToolbar
             // The Mac's bar sits in the hidden title bar's row, so that inset isn't added again.
             let top: CGFloat = Platform.isMac ? 0 : insets.top
             let corner = geo.containerCornerInsets.topLeading
@@ -40,15 +64,16 @@ struct OpenFlatLayout: View {
                 : (ownBar ? max(top + PadToolbar.top, corner.height - 16) : 0)
             // Bent with an article open, Reader takes the whole display: a book when the crease runs
             // down the middle, a page above a console when it runs across.
-            let crease = Self.activeCrease(in: geo)
-            let reading = isOpenDisplay && !store.isPair
+            let reading = crease != nil && !store.isPair
                 ? store.focusedTab.flatMap { store.readerSession(for: $0.id)?.isReady == true ? $0 : nil }
                 : nil
             // "Hide controls while reading": one page runs under the system's controls, and the app draws
             // its own glass in their place so it can follow a finger. On the Duo, open or closed, that's the
             // column on the right; hidden, it still leaves its inset, so the inset is ignored here. Other
             // phones put their controls in bars across the top and bottom.
-            let runsUnder = !ownBar && !showsPair && store.settings.hidesControlsWhileReading
+            let canDock = isOpenDisplay && reading == nil
+            let runsUnder = !ownBar && crease == nil && !store.isPair && insets.leading < 80
+                && store.settings.hidesControlsWhileReading
             let hasColumn = Self.hasSystemColumn(insets)
             let barsRunUnder = runsUnder && !hasColumn
             // Mac: one page is paper to the window's edges. The Pair keeps its two cards. A phone's page
@@ -81,8 +106,9 @@ struct OpenFlatLayout: View {
                         joined: !showsSidebar && spineWidth > 0 && !showsPair,
                         showsPair: showsPair,
                         isOpenDisplay: isOpenDisplay,
-                        isBent: Self.isBent(in: geo),
-                        creaseX: hasFold ? Self.creaseX(in: geo) : nil,
+                        isBent: posture == .book,
+                        creaseX: division?.midX,
+                        bookRightEdge: posture == .book ? crease?.maxX : nil,
                         flush: flush,
                         runsUnder: runsUnder && hasColumn,
                         // The cover's page is narrow enough that the column would sit on the address and
@@ -98,6 +124,7 @@ struct OpenFlatLayout: View {
                     // The bar's buttons sit on the paper.
                     .background(flush ? p.page : .clear)
                 }
+                .padding(.bottom, tabletop.map { max(0, geo.size.height - $0.minY) } ?? 0)
                 .padding(.trailing, runsUnder && hasColumn ? 0 : insets.trailing)
                 // A phone on its side keeps the camera's inset on the left too. The Duo has none there.
                 .padding(.leading, ownBar || hasColumn ? 0 : insets.leading)
@@ -106,6 +133,12 @@ struct OpenFlatLayout: View {
                 // with it. Ignoring it keeps the page still as they come and go. A phone's page under its
                 // bars still starts below the status bar, clear of the camera.
                 .padding(.top, ownBar || runsUnder && hasColumn ? 0 : insets.top)
+
+                if let tabletop {
+                    TabletopBrowserControls()
+                        .padding(.top, tabletop.maxY + 14)
+                        .padding(.bottom, max(insets.bottom, 64))
+                }
 
                 if ownBar {
                     PadToolbar(
@@ -144,7 +177,9 @@ struct OpenFlatLayout: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 }
 
-                if !showsSidebar {
+                }
+
+                if !showsSidebar || reading != nil {
                     // A phone's bottom bar sits over the page, so the Sidebar's field stays above it, and
                     // the Spine button stays in reach to put it away.
                     sidebarOverlay(bottom: ownBar || hasColumn ? 0
@@ -154,9 +189,10 @@ struct OpenFlatLayout: View {
                         // In a narrow iPad or Mac window the Sidebar comes in below the bar, so the Spine
                         // button stays in reach to put it away again.
                         .environment(\.spineTopInset, ownBar && !isOpenDisplay ? 0 : spineTop)
-                        .padding(.top, ownBar ? (isOpenDisplay ? 0 : top + PadToolbar.band)
-                            : runsUnder && hasColumn ? 0 : insets.top)
-                }
+                        .padding(.top, tabletop.map { $0.maxY + 8 } ?? (ownBar ? (isOpenDisplay ? 0 : top + PadToolbar.band)
+                            : runsUnder && hasColumn ? 0 : insets.top))
+                        .clipped()
+                        .padding(.leading, ownBar ? 0 : insets.leading)
                 }
             }
             // A folder's card grows out of its slot in the strip, over the page and everything else.
@@ -164,11 +200,14 @@ struct OpenFlatLayout: View {
                 FolderCardLayer(anchors: anchors)
             }
             .environment(\.hasFold, hasFold)
-            .onChange(of: isOpenDisplay, initial: true) { _, open in
-                store.hasRoomForPair = open
-                store.hasRoomForSpine = open
-                // The Spine takes its place in the row again, so the overlay steps aside.
-                if open { store.isSidebarOverlayOpen = false }
+            .onChange(of: isOpenDisplay, initial: true) { _, open in store.hasRoomForPair = open }
+            .onChange(of: canDock, initial: true) { _, dock in
+                store.hasRoomForSpine = dock
+                if dock { store.isSidebarOverlayOpen = false }
+            }
+            .onChange(of: posture) { _, _ in
+                dragWidth = nil
+                overlayPull = nil
             }
             // The Pair, or the setting turned off: the system's controls come back.
             .onChange(of: runsUnder, initial: true) { _, under in store.setColumnRunsUnder(under) }
@@ -203,27 +242,6 @@ struct OpenFlatLayout: View {
     /// while hidden. Other phones run bars across the top and bottom; their side insets stay under 80.
     static func hasSystemColumn(_ insets: EdgeInsets) -> Bool {
         insets.trailing >= 80
-    }
-
-    /// Read the crease from the system's reserved regions; never guess it.
-    private static func creaseX(in geo: GeometryProxy) -> CGFloat {
-        let division = geo.reservedRegions(kind: .division, options: [.includeInactive]).first
-        return division?.frame.midX ?? geo.size.width / 2
-    }
-
-    /// The Duo reports its crease, active or not. Anywhere else there's no fold.
-    private static func hasFold(in geo: GeometryProxy) -> Bool {
-        !geo.reservedRegions(kind: .division, options: [.includeInactive]).isEmpty
-    }
-
-    /// The crease while the device is partly folded, in the layout's coordinates.
-    private static func activeCrease(in geo: GeometryProxy) -> CGRect? {
-        geo.reservedRegions(kind: .division).first?.frame
-    }
-
-    /// The division region is only active while the device is partly folded.
-    private static func isBent(in geo: GeometryProxy) -> Bool {
-        !geo.reservedRegions(kind: .division).isEmpty
     }
 
     // MARK: Spine
@@ -349,6 +367,7 @@ private struct PageArea: View {
     /// The crease's x in the layout's coordinate space. Nil without a fold: the middle of the page
     /// row stands in for it.
     let creaseX: CGFloat?
+    let bookRightEdge: CGFloat?
     /// The page runs to the window's edges, with no card around it.
     var flush = false
     /// One page runs under the Duo's system column: square on the right, to the display's edges.
@@ -424,7 +443,9 @@ private struct PageArea: View {
         let foldX = crease ?? (lead + width - trailing) / 2
         return PageCard(
             paneIndex: store.focusedPaneIndex, joined: joined, flush: flush,
-            squareTrailing: runsUnder, chromeTrailing: chromeTrailing, chromeTop: chromeTop
+            squareTrailing: runsUnder, chromeTrailing: chromeTrailing, chromeTop: chromeTop,
+            compactPair: store.isPair,
+            commandLeading: bookRightEdge.map { max(0, $0 - spineWidth - lead) } ?? 0
         )
             .overlay(alignment: .leading) {
                 // A tab carried over the page can start a Pair on either side of the fold.
@@ -506,10 +527,10 @@ private struct SwipeColumn: View {
         let focusedID = store.focusedPane.tabID
         return VStack(spacing: Self.gap) {
             VStack(spacing: 4) {
-                icon("Back", "chevron.left", isEnabled: store.canGoBack) {
+                icon(store.paneAction("Back"), "chevron.left", isEnabled: store.canGoBack) {
                     withAnimation(spring) { store.goBack() }
                 }
-                icon("Forward", "chevron.right", isEnabled: runtime.canGoForward) {
+                icon(store.paneAction("Forward"), "chevron.right", isEnabled: runtime.canGoForward) {
                     if let focusedID { store.engine.goForward(focusedID) }
                 }
             }
@@ -520,20 +541,20 @@ private struct SwipeColumn: View {
                 ShareLink(item: url) { glyph("square.and.arrow.up", color: p.text) }
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: Circle())
-                    .accessibilityLabel("Share")
+                    .accessibilityLabel(store.paneAction("Share page"))
             } else {
                 glyph("square.and.arrow.up", color: p.textTertiary)
                     .glassEffect(.regular, in: Circle())
-                    .accessibilityLabel("Share")
+                    .accessibilityLabel(store.paneAction("Share page"))
                     .accessibilityAddTraits(.isButton)
             }
-            circle(store.isPair ? "Close the Pair" : "Open a Pair", "rectangle.split.2x1") {
+            circle(store.pairAction, store.pairSymbol) {
                 withAnimation(spring) { store.togglePair() }
             }
 
             Spacer(minLength: Self.gap)
 
-            circle("Spine", "sidebar.left") {
+            circle(store.spineAction, "sidebar.left") {
                 withAnimation(spring) { store.cycleSpine() }
             }
             // The one verdigris button.
@@ -715,10 +736,10 @@ private struct SwipeBars: View {
         let focusedID = store.focusedPane.tabID
         return HStack(spacing: Self.gap) {
             HStack(spacing: 8) {
-                icon("Back", "chevron.left", isEnabled: store.canGoBack) {
+                icon(store.paneAction("Back"), "chevron.left", isEnabled: store.canGoBack) {
                     withAnimation(spring) { store.goBack() }
                 }
-                icon("Forward", "chevron.right", isEnabled: runtime.canGoForward) {
+                icon(store.paneAction("Forward"), "chevron.right", isEnabled: runtime.canGoForward) {
                     if let focusedID { store.engine.goForward(focusedID) }
                 }
             }
@@ -730,14 +751,14 @@ private struct SwipeBars: View {
                 ShareLink(item: url) { glyph("square.and.arrow.up", color: p.text, size: Self.topButton) }
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: Circle())
-                    .accessibilityLabel("Share")
+                    .accessibilityLabel(store.paneAction("Share page"))
             } else {
                 glyph("square.and.arrow.up", color: p.textTertiary, size: Self.topButton)
                     .glassEffect(.regular, in: Circle())
-                    .accessibilityLabel("Share")
+                    .accessibilityLabel(store.paneAction("Share page"))
                     .accessibilityAddTraits(.isButton)
             }
-            circle(store.isPair ? "Close the Pair" : "Open a Pair", "rectangle.split.2x1", size: Self.topButton) {
+            circle(store.pairAction, store.pairSymbol, size: Self.topButton) {
                 withAnimation(spring) { store.togglePair() }
             }
         }
@@ -755,7 +776,7 @@ private struct SwipeBars: View {
     private var bottomBar: some View {
         let spring = Motion.spring(reduce: reduceMotion)
         return HStack(spacing: Self.gap) {
-            circle("Spine", "sidebar.left", size: bottomButton) {
+            circle(store.spineAction, "sidebar.left", size: bottomButton) {
                 withAnimation(spring) { store.cycleSpine() }
             }
             // The one verdigris button.

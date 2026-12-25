@@ -14,26 +14,7 @@ struct SettingsView: View {
 
     var body: some View {
         #if os(macOS)
-        // The Mac gets a window-sized sheet with one column. The Duo's spread and its custom
-        // alignment do not survive AppKit's constraint pass.
-        VStack(spacing: 0) {
-            HStack {
-                Spacer()
-                Button("Done") { store.isSettingsOpen = false }
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 16)
-
-            ScrollView {
-                SettingsStack()
-                    .padding(.horizontal, 32)
-                    .padding(.vertical, 20)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .frame(width: 640, height: 680)
-        .background(p.desk)
+        MacSettings(category: store.opensExtensionSettings ? .extensions : .general)
         .sheet(isPresented: Bindable(store).isImportOpen) {
             ImportSheet()
                 .environment(store)
@@ -64,6 +45,8 @@ private struct SettingsSheet: View {
 
     @Environment(\.palette) private var p
 
+    @Environment(BrowserStore.self) private var store
+
     /// The sheet's paper starts 10pt in from the left and stops 8pt short of the system column.
     private static let sheetLeading: CGFloat = 10
     private static let padding: CGFloat = 32
@@ -71,20 +54,25 @@ private struct SettingsSheet: View {
     var body: some View {
         GeometryReader { geo in
             let shape = RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
-            ScrollView {
-                Group {
-                    if let columns = columns(in: geo) {
-                        SettingsSpread(columns: columns)
-                    } else {
-                        SettingsStack()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    Group {
+                        if let columns = columns(in: geo) {
+                            SettingsSpread(columns: columns)
+                        } else {
+                            SettingsStack()
+                        }
                     }
+                    .padding(.top, 34)
+                    .padding(.horizontal, Self.padding)
+                    .padding(.bottom, 28)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.top, 34)
-                .padding(.horizontal, Self.padding)
-                .padding(.bottom, 28)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .scrollBounceBehavior(.basedOnSize)
+                .onAppear {
+                    if store.opensExtensionSettings { proxy.scrollTo("extensions", anchor: .top) }
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
             .environment(\.hasFold, !geo.reservedRegions(kind: .division, options: [.includeInactive]).isEmpty)
             .background(p.page)
             .clipShape(shape)
@@ -96,7 +84,7 @@ private struct SettingsSheet: View {
                         .shadow(color: Color(hex: 0x221D18, opacity: 0.08), radius: 15, y: 10)
                 }
             }
-            .padding(.leading, Self.sheetLeading)
+            .padding(.leading, insets.leading + Self.sheetLeading)
             .padding(.trailing, insets.trailing + 8)
             // Upright, the system bar runs across the top. Flat it's 0.
             .padding(.top, insets.top + 10)
@@ -108,7 +96,7 @@ private struct SettingsSheet: View {
     /// Nil when the window is too narrow, or the crease runs across rather than down.
     private func columns(in geo: GeometryProxy) -> SpreadColumns? {
         let width = geo.size.width
-        guard width >= Metrics.openMinimumWidth else { return nil }
+        guard width - insets.leading - insets.trailing >= Metrics.openMinimumWidth else { return nil }
         let crease: ClosedRange<CGFloat>
         if let frame = geo.reservedRegions(kind: .division, options: [.includeInactive]).first?.frame {
             guard frame.height > frame.width else { return nil }
@@ -116,7 +104,7 @@ private struct SettingsSheet: View {
         } else {
             crease = (width / 2 - 20)...(width / 2 + 20)
         }
-        let contentLeading = Self.sheetLeading + Self.padding
+        let contentLeading = insets.leading + Self.sheetLeading + Self.padding
         let contentTrailing = width - insets.trailing - 8 - Self.padding
         let left = crease.lowerBound - SpreadColumns.creaseClearance.leading - contentLeading
         let rightStart = crease.upperBound + SpreadColumns.creaseClearance.trailing
@@ -164,7 +152,7 @@ private struct SettingsSpread: View {
                 SearchSection()
                 LinksSection()
                 ImportSection()
-                ExtensionsSection()
+                ExtensionsSection().id("extensions")
                 DeveloperSection()
                 AboutSection()
                 Colophon()
@@ -181,13 +169,10 @@ private struct SettingsStack: View {
             TabsSection()
             AppearanceSection()
             SearchSection()
-            #if os(macOS)
-            DefaultBrowserSection()
-            #endif
             LinksSection()
             ImportSection()
             PrivacySection()
-            ExtensionsSection()
+            ExtensionsSection().id("extensions")
             ProSection()
             SyncSection()
             DeveloperSection()
@@ -199,6 +184,141 @@ private struct SettingsStack: View {
 }
 
 #if os(macOS)
+private enum SettingsCategory: String, CaseIterable, Identifiable {
+    case general = "General", appearance = "Appearance", privacy = "Privacy"
+    case extensions = "Extensions", account = "Account", about = "About"
+
+    var id: Self { self }
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .appearance: "circle.lefthalf.filled"
+        case .privacy: "hand.raised"
+        case .extensions: "puzzlepiece.extension"
+        case .account: "person.crop.circle"
+        case .about: "info.circle"
+        }
+    }
+}
+
+/// Search narrows the actual sections, so a matching preference can be changed in place.
+private enum Preference: CaseIterable, Identifiable {
+    case tabs, browser, search, links, appearance, privacy, extensions, developer, pro, sync, arc, about
+
+    var id: Self { self }
+    var index: (category: SettingsCategory, terms: String) {
+        switch self {
+        case .tabs: (.general, "tabs archive today hours unload idle video picture in picture")
+        case .browser: (.general, "make default browser")
+        case .search: (.general, "search engine custom address url")
+        case .links: (.general, "links rules routing space open apps")
+        case .appearance: (.appearance, "theme match system light dark day night true black OLED controls reading")
+        case .privacy: (.privacy, "block ads trackers clear browsing data cookies history archive")
+        case .extensions: (.extensions, "find remove extensions chrome web store")
+        case .developer: (.extensions, "developer web inspector inspect element safari")
+        case .pro: (.account, "spine pro purchase manage restore subscription plan cancel refund")
+        case .sync: (.account, "sync now icloud devices status")
+        case .arc: (.account, "import coming from arc")
+        case .about: (.about, "version your data telemetry")
+        }
+    }
+
+    @ViewBuilder var content: some View {
+        switch self {
+        case .tabs: TabsSection()
+        case .browser: DefaultBrowserSection()
+        case .search: SearchSection()
+        case .links: LinksSection()
+        case .appearance: AppearanceSection()
+        case .privacy: PrivacySection()
+        case .extensions: ExtensionsSection()
+        case .developer: DeveloperSection()
+        case .pro: ProSection()
+        case .sync: SyncSection()
+        case .arc: ImportSection()
+        case .about:
+            AboutSection()
+            Colophon()
+        }
+    }
+}
+
+private struct MacSettings: View {
+    @Environment(BrowserStore.self) private var store
+    @Environment(ProStore.self) private var pro
+    @Environment(\.palette) private var p
+    @State var category: SettingsCategory?
+    @State private var query = ""
+
+    var body: some View {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        let current = category ?? .general
+        let sections = Preference.allCases.filter { item in
+            guard item != .pro || pro.isAvailable else { return false }
+            if words.isEmpty { return item.index.category == current }
+            let terms = item.index.category.rawValue + " " + item.index.terms
+            return words.allSatisfy { terms.localizedStandardContains(String($0)) }
+        }
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Settings").font(.title2.bold()).padding(.top, 20)
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                    TextField("Search settings", text: $query).textFieldStyle(.plain)
+                    if !query.isEmpty {
+                        Button("Clear search", systemImage: "xmark.circle.fill") { query = "" }
+                            .labelStyle(.iconOnly).buttonStyle(.plain)
+                    }
+                }
+                .padding(8)
+                .background(p.raised, in: RoundedRectangle(cornerRadius: 8))
+                List(SettingsCategory.allCases, selection: Binding(
+                    get: { words.isEmpty ? category : nil },
+                    set: { if let value = $0 { category = value; query = "" } }
+                )) { item in
+                    Label(item.rawValue, systemImage: item.symbol).tag(item)
+                }
+                .listStyle(.sidebar)
+                .scrollContentBackground(.hidden)
+                .padding(.horizontal, -10)
+            }
+            .padding(.horizontal, 16)
+            .frame(width: 184)
+            .background(p.desk)
+            Divider()
+            VStack(spacing: 0) {
+                HStack {
+                    Text(words.isEmpty ? current.rawValue : "Search results")
+                        .font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("Done") { store.isSettingsOpen = false }
+                        .keyboardShortcut(.defaultAction)
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 20)
+                Divider()
+                if sections.isEmpty {
+                    ContentUnavailableView.search(text: query)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 28) {
+                            ForEach(sections) { $0.content }
+                        }
+                        .padding(24)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .id(sections)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(p.page)
+        }
+        .foregroundStyle(p.text)
+        .tint(p.accent)
+        .frame(width: 720, height: 600)
+    }
+}
+
 /// The Mac's own habit: being the browser other apps open links with.
 private struct DefaultBrowserSection: View {
     @Environment(\.palette) private var p

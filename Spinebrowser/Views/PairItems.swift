@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// A Pair in the Sidebar: one row, its two tabs side by side as they sit on screen.
-/// Tap either half to bring back the Pair with that window focused.
+/// The same two buttons sit side by side in a row or stack in the strip, left on top.
 struct PairRow: View {
     let pair: TabPair
     let binding: SpaceBinding
+    var inStrip = false
+    /// A folder card's keyboard or pointer highlight.
+    var isLit = false
     /// Its place in Pinned, for VoiceOver's moves. Nil in Today.
     var moves: LineMoves?
 
@@ -12,125 +14,120 @@ struct PairRow: View {
     @Environment(\.palette) private var p
 
     var body: some View {
-        let isShown = store.shownPairID == pair.id
-        HStack(spacing: 0) {
-            half(0, isShown: isShown)
-            Rectangle()
-                .fill(p.isDark ? p.line : binding.secondary(p).opacity(0.25))
-                .frame(width: 1, height: 20)
-                .accessibilityHidden(true)
-            half(1, isShown: isShown)
-        }
-        .background {
-            if isShown {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(p.raised)
-                    .shadow(color: Color(hex: 0x221D18, opacity: p.isDark ? 0 : 0.08), radius: 1, y: 1)
-                    .shadow(color: binding.ink(p).opacity(p.isDark ? 0 : 0.10), radius: 6, y: 4)
+        let focus = store.focusedSide(of: pair)
+        Group {
+            if inStrip {
+                strip(focus: focus)
             } else {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(binding.secondary(p).opacity(p.isDark ? 0.3 : 0.2), lineWidth: 1)
+                row(focus: focus)
+                    .lineDragSource(.pair(pair.id), payload: pairPayload)
             }
         }
-        .overlay(alignment: .leading) {
-            if isShown { ActiveMark(binding: binding).padding(.leading, 3) }
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .lineDragSource(.pair(pair.id), payload: pairPayload)
         .contextMenu { PairMenu(pair: pair) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Pair")
     }
 
+    private func row(focus: Int?) -> some View {
+        let shape = RoundedRectangle(cornerRadius: SpineMetrics.rowRadius, style: .continuous)
+        return HStack(spacing: 0) {
+            member(0, focus: focus)
+            Rectangle()
+                .fill(p.isDark ? p.line : binding.secondary(p).opacity(0.25))
+                .frame(width: 1, height: 20)
+                .accessibilityHidden(true)
+            member(1, focus: focus)
+        }
+        .clipShape(shape)
+        .background {
+            if focus != nil {
+                SpineRowPaper(binding: binding)
+            } else {
+                if isLit { shape.fill(binding.tint(p)) }
+                shape.strokeBorder(binding.secondary(p).opacity(p.isDark ? 0.3 : 0.22), lineWidth: 1)
+            }
+        }
+        .overlay {
+            if isLit && focus != nil {
+                shape.strokeBorder(binding.ink(p), lineWidth: 1.5).allowsHitTesting(false)
+            }
+        }
+        .contentShape(shape)
+    }
+
+    private func strip(focus: Int?) -> some View {
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: 12, bottomLeadingRadius: 12,
+            bottomTrailingRadius: focus == nil ? 12 : 0, topTrailingRadius: focus == nil ? 12 : 0,
+            style: .continuous
+        )
+        return VStack(spacing: 0) {
+            member(0, focus: focus)
+            Rectangle()
+                .fill(binding.secondary(p).opacity(0.3))
+                .frame(width: 16, height: 1)
+                .accessibilityHidden(true)
+            member(1, focus: focus)
+        }
+        .background(focus == nil ? binding.tint(p) : p.raised)
+        .clipShape(shape)
+        .frame(width: SpineMetrics.stripSlotWidth, alignment: .leading)
+    }
+
     @ViewBuilder
-    private func half(_ side: Int, isShown: Bool) -> some View {
+    private func member(_ side: Int, focus: Int?) -> some View {
         if let tab = store.tab(id: pair.tabIDs[side]) {
-            let isFocused = isShown && store.focusedPaneIndex == side
+            let selected = focus == side
+            let ground = selected ? p.raised : (focus != nil && p.isDark ? p.page : binding.tint(p))
+            let badgeFrame = inStrip ? SpineMetrics.touchTarget : 18
             Button {
                 store.select(tab.id)
             } label: {
-                HStack(spacing: 8) {
-                    FaviconView(tab: tab, size: 18)
-                    Text(tab.displayTitle)
-                        .font(isFocused ? Typeface.rowActive : Typeface.row)
-                        .foregroundStyle(p.text)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                if inStrip {
+                    FaviconView(tab: tab, size: 20)
+                        .frame(width: SpineMetrics.touchTarget, height: SpineMetrics.touchTarget)
+                        .frame(width: focus == nil ? SpineMetrics.touchTarget : SpineMetrics.stripSlotWidth, alignment: .leading)
+                        .contentShape(Rectangle())
+                } else {
+                    HStack(spacing: 8) {
+                        FaviconView(tab: tab, size: 18)
+                        Text(tab.displayTitle)
+                            .font(selected ? Typeface.rowActive : Typeface.row)
+                            .foregroundStyle(p.text)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.vertical, SpineMetrics.rowVertical)
+                    .padding(.horizontal, SpineMetrics.rowInset)
+                    .frame(minHeight: Platform.isMac ? nil : SpineMetrics.touchTarget)
+                    .contentShape(Rectangle())
                 }
-                .padding(.vertical, SpineMetrics.rowVertical + 1)
-                .padding(.horizontal, SpineMetrics.rowInset)
-                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .pointerLift()
-            .overlay(alignment: .leading) {
-                TabSoundBadge(tab: tab, binding: binding, ground: isShown ? p.raised : binding.tint(p))
-                    .frame(width: 18, height: 18)
-                    .padding(.leading, SpineMetrics.rowInset)
+            .background {
+                if focus != nil && !selected {
+                    if p.isDark { p.page } else { binding.tint(p).opacity(0.4) }
+                }
             }
+            .overlay(alignment: .leading) {
+                if selected { ActiveMark(binding: binding).padding(.leading, 3) }
+            }
+            .pointerHelp(tab.displayTitle)
             .accessibilityLabel("\(tab.displayTitle), \(side == 0 ? "left" : "right")")
-            .accessibilityAddTraits(isShown ? .isSelected : [])
+            .accessibilityAddTraits(selected ? .isSelected : [])
             .lineMoveActions(moves)
+            .overlay(alignment: .leading) {
+                TabSoundBadge(tab: tab, binding: binding, ground: ground)
+                    .frame(width: badgeFrame, height: badgeFrame)
+                    .padding(.leading, inStrip ? 0 : SpineMetrics.rowInset)
+            }
         }
     }
 
     /// What other apps get when the Pair is dragged out: its two addresses.
     private var pairPayload: String {
         pair.tabIDs.compactMap { store.tab(id: $0).flatMap(store.currentURL(for:))?.absoluteString }.joined(separator: "\n")
-    }
-}
-
-/// A Pair in the Spines or the Rail: its two icons stacked in one item, left on top.
-struct PairStripItem: View {
-    let pair: TabPair
-    let binding: SpaceBinding
-
-    @Environment(BrowserStore.self) private var store
-    @Environment(\.palette) private var p
-
-    var body: some View {
-        let isShown = store.shownPairID == pair.id
-        let shape = UnevenRoundedRectangle(
-            topLeadingRadius: 12, bottomLeadingRadius: 12,
-            bottomTrailingRadius: isShown ? 0 : 12, topTrailingRadius: isShown ? 0 : 12,
-            style: .continuous
-        )
-        VStack(spacing: 0) {
-            member(0, isShown: isShown)
-            Rectangle()
-                .fill(binding.secondary(p).opacity(0.3))
-                .frame(width: 16, height: 1)
-                .accessibilityHidden(true)
-            member(1, isShown: isShown)
-        }
-        .frame(width: isShown ? 50 : 44)
-        .background(isShown ? p.page : binding.tint(p), in: shape)
-        .frame(width: 50, alignment: .leading)
-        .contextMenu { PairMenu(pair: pair) }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Pair")
-    }
-
-    @ViewBuilder
-    private func member(_ side: Int, isShown: Bool) -> some View {
-        if let tab = store.tab(id: pair.tabIDs[side]) {
-            let isFocused = isShown && store.focusedPaneIndex == side
-            Button {
-                store.select(tab.id)
-            } label: {
-                FaviconView(tab: tab, size: 20)
-                    .frame(width: 44, height: 40)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .pointerLift()
-            .overlay { TabSoundBadge(tab: tab, binding: binding, ground: isShown ? p.page : binding.tint(p)) }
-            .overlay(alignment: .leading) {
-                if isShown { ActiveMark(binding: binding, isFocused: isFocused).padding(.leading, 3) }
-            }
-            .accessibilityLabel("\(tab.displayTitle), \(side == 0 ? "left" : "right")")
-            .accessibilityAddTraits(isShown ? .isSelected : [])
-        }
     }
 }
 

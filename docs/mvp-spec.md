@@ -107,6 +107,7 @@ The tab UI lives on the **left** edge of the open display, opposite the system's
 
 The open display is one canvas, so split view is in-app: **two browser windows, side by side, at most two**.
 
+- **Pair with another tab…** Use the split button, the command bar or ⌥⌘P to choose the second tab. Search Today and Pinned in the current Space by title or site. Tabs already in a Pair or on screen in another window stay put. Choose New tab to type an address in the second pane. Cancel leaves the current page alone.
 - **Independent instances.** Each window has its own history, scroll state, and space (and its own cookies once Profiles ship). For example, Work in Lapis on the left and Personal in Verdigris on the right. Each window's top bar is tinted by its binding.
 - **Divider on the fold.** The 12pt gutter sits on the crease (x 475.5), so the crease hides in it. Flat, you can drag the divider to resize, with a magnetic detent at the fold. When the device bends, it locks to 50/50.
 - **Spine drops to the Rail (56pt)** to give both pages room. A swipe from the left edge slides the full Sidebar over the Pair, with a scrim. Long-press a tab to open it on the left, open it on the right, or start a new Pair. You can also drag a tab row onto a window.
@@ -239,7 +240,7 @@ The same browser, minus the fold. Everything above holds on iPad; this is what c
 | Tabs | Search or Command · Reopen Closed Tab · Close Tab | ⌘L · ⇧⌘T · ⌘W |
 | Tabs | Copy Link · Copy Link as Markdown · Archive Today Tabs | ⇧⌘C · ⇧⌥⌘C · ⇧⌘K |
 | Tabs | Next Tab · Previous Tab · Tab 1 to 8 · Last Tab | ⌃Tab · ⌃⇧Tab · ⌘1–⌘8 · ⌘9 |
-| Tabs | Pin Tab · Open a Pair · Focus the Other Window · Swap Sides | ⌘D · ⌥⌘P · ⌥⌘→ · ⌥⌘S |
+| Tabs | Pin Tab · Pair with another tab… · Focus the Other Window · Swap Sides | ⌘D · ⌥⌘P · ⌥⌘→ · ⌥⌘S |
 | Spaces | Each Space by name | ⌃1–⌃9 |
 
   Find on the page is the system's Edit ▸ Find (⌘F). Pair commands stay grey until a Pair is open.
@@ -483,7 +484,7 @@ Every page you visit, by day, in one place. Before this, history only surfaced a
 - **It opens on the Space in front.** Spaces keep separate histories, and that holds here. The line under the title says whose history is showing ("Pages you visited in Work"). Its menu switches to **Every Space**, where each row also names its Space. With one Space there's no menu.
 - **Search matches title and address.** Every word you type has to be in one or the other. Case and accents don't count. When nothing in this Space matches and another Space has a match, **Search every Space** is one tap away.
 - **A row opens its page** as a new Today tab in the Space in front, and the sheet closes. If a tab in that Space, or an Essential, is already on that address, Spine switches to it.
-- **A row's menu** (right-click, or touch and hold): **Open**, **Open in a Pair**, **Copy Link**, **Remove from History**. Open in a Pair puts the page in the other window of the Pair on screen, or opens a Pair with it beside the page you're on. On touch, swipe left for Remove and Copy Link, right for Open in a Pair.
+- **A row's menu** (right-click, or touch and hold): **Open**, **Pair with current tab**, **Copy Link**, **Remove from History**. In a Pair, **Open in other pane** opens the page beside the focused tab. On touch, swipe left for Remove and Copy Link, right to pair the page with the current tab.
 - **Removing comes in three sizes.** One row: that page's visits on that day, gone without a question. A day: the ⋯ on the day's label, **Remove This Day…**. A stretch of time: **Clear…** beside Done, with the last hour, today, or all of it. A day and a clear ask first, in the usual confirmation, and say what goes and from where. Each acts on what the sheet shows: one Space, or every Space. During a search the days lose their menu, since removing a day would take pages that aren't on screen.
 - **History only.** Cookies, sign-ins, caches and the archive stay. Settings ▸ Clear browsing data still clears everything.
 - **Removing trims.** A page keeps the visits outside what you removed, and its count drops by what went, so a site you open daily keeps its place in Frequent after you clear the last hour. A page with no visit left goes. A page with more visits than its ten kept times, and none of those left, stays at its first visit, unless that went too.

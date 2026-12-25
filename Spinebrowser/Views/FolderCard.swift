@@ -497,12 +497,8 @@ private struct FolderCardContent: View {
                 .lineMoveActions(moves)
                 .lineDropTarget(spot, gap: gap)
         case .pair(let pair):
-            FolderCardPairRow(pair: pair, binding: binding, isLit: isLit)
+            PairRow(pair: pair, binding: binding, isLit: isLit, moves: moves)
                 .onHover { over in light(line.id, over) }
-                .lineDragSource(.pair(pair.id), payload: pair.tabIDs.compactMap {
-                    store.tab(id: $0).flatMap(store.currentURL(for:))?.absoluteString
-                }.joined(separator: "\n"))
-                .lineMoveActions(moves)
                 .lineDropTarget(spot, gap: gap)
         case .folder(let inner, let count):
             FolderCardFolderRow(folder: inner, count: count, binding: binding, isLit: isLit)
@@ -567,7 +563,7 @@ private struct FolderCardContent: View {
         guard let line = lines.first(where: { $0.id == highlight }) else { return .ignored }
         switch line.kind {
         case .tab(let tab): store.select(tab.id)
-        case .pair(let pair): store.select(pair.tabIDs[0])
+        case .pair(let pair): store.select(pair.tabIDs[store.focusedSide(of: pair) ?? 0])
         case .folder(let inner, _):
             withAnimation(Motion.spring(reduce: reduceMotion)) { store.setFolder(inner.id, open: !inner.isOpen) }
         case .empty: break
@@ -653,45 +649,6 @@ private struct FolderCardTabRow: View {
         .contextMenu { TabMenu(tab: tab) }
         .accessibilityLabel(tab.accessibleName)
         .accessibilityAddTraits(isActive ? .isSelected : [])
-    }
-}
-
-private struct FolderCardPairRow: View {
-    let pair: TabPair
-    let binding: SpaceBinding
-    let isLit: Bool
-
-    @Environment(BrowserStore.self) private var store
-    @Environment(\.palette) private var p
-
-    var body: some View {
-        let tabs = pair.tabIDs.compactMap(store.tab(id:))
-        let isShown = store.shownPairID == pair.id
-        Button {
-            if let first = tabs.first { store.select(first.id) }
-        } label: {
-            HStack(spacing: 10) {
-                HStack(spacing: -6) {
-                    ForEach(tabs) { tab in
-                        FaviconView(tab: tab, size: 20)
-                            .overlay { RoundedRectangle(cornerRadius: 5.2, style: .continuous).strokeBorder(p.raised, lineWidth: 1.5) }
-                    }
-                }
-                Text(tabs.map(\.displayTitle).joined(separator: " and "))
-                    .font(isShown ? Typeface.rowActive : Typeface.row)
-                    .foregroundStyle(p.text)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .modifier(FolderCardRowGround(binding: binding, isLit: isLit))
-            .overlay(alignment: .leading) {
-                if isShown { ActiveMark(binding: binding).padding(.leading, 3) }
-            }
-        }
-        .buttonStyle(.plain)
-        .contextMenu { PairMenu(pair: pair) }
-        .accessibilityLabel("Pair: \(tabs.map(\.displayTitle).joined(separator: " and "))")
-        .accessibilityAddTraits(isShown ? .isSelected : [])
     }
 }
 

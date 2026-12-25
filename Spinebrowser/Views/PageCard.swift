@@ -15,6 +15,9 @@ struct PageCard: View {
     var chromeTrailing: CGFloat = 0
     /// How much of the card's top the floating top bar covers. The address and command bar sit below it.
     var chromeTop: CGFloat = 0
+    /// A retained Pair with only the focused page visible.
+    var compactPair = false
+    var commandLeading: CGFloat = 0
 
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
@@ -42,7 +45,7 @@ struct PageCard: View {
         )
         return VStack(spacing: 0) {
             if isPair {
-                PairBar(paneIndex: paneIndex, tab: tab, space: space)
+                PairBar(paneIndex: paneIndex, tab: tab, space: space, compact: compactPair)
             }
             ZStack(alignment: .top) {
                 if let tab, tab.url != nil {
@@ -84,7 +87,7 @@ struct PageCard: View {
         .background(p.page)
         .overlay {
             if store.isCommandBarOpen, isFocused {
-                CommandBar(topClearance: chromeTop, trailingClearance: chromeTrailing).transition(.opacity)
+                CommandBar(leadingClearance: commandLeading, topClearance: chromeTop, trailingClearance: chromeTrailing).transition(.opacity)
             }
         }
         .overlay {
@@ -103,12 +106,12 @@ struct PageCard: View {
         .overlay {
             // Exactly one window is focused, outlined in its binding's ink.
             if isPair, isFocused {
-                shape.strokeBorder(space.binding.ink(p), lineWidth: 1.5)
+                shape.strokeBorder(space.binding.ink(p), lineWidth: 2)
             }
         }
         .overlay {
             // A Glance opens over the window across from the page it came from.
-            if isPair, store.glanceSide == paneIndex {
+            if isPair, !compactPair, store.glanceSide == paneIndex {
                 GlanceOverlay()
             }
         }
@@ -335,50 +338,102 @@ struct PairBar: View {
     let paneIndex: Int
     let tab: BrowserTab?
     let space: Space
+    let compact: Bool
 
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isLinkTargeted = false
 
+    private var otherTitle: String {
+        let other = 1 - paneIndex
+        guard store.panes.indices.contains(other), let id = store.panes[other].tabID else { return "other tab" }
+        return store.tab(id: id)?.displayTitle ?? "other tab"
+    }
+
+    private func address(_ host: String?) -> some View {
+        Button {
+            store.focus(pane: paneIndex)
+            store.isCommandBarOpen = true
+        } label: {
+            let copied = store.copyNotice.flatMap { $0.paneIndex == paneIndex ? $0.text : nil }
+            Text(copied ?? host ?? "New tab")
+                .font(copied == nil ? Typeface.footnote : Typeface.footnoteStrong)
+                .foregroundStyle(copied == nil ? p.text : p.accent)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     var body: some View {
         let ink = space.binding.ink(p)
+        let focused = paneIndex == store.focusedPaneIndex
         let host = tab.flatMap { store.currentURL(for: $0)?.host() }
             .map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
         ZStack {
-            Button {
-                store.focus(pane: paneIndex)
-                store.isCommandBarOpen = true
-            } label: {
-                // Just after Copy Link, the window it came from says so.
-                let copied = store.copyNotice.flatMap { $0.paneIndex == paneIndex ? $0.text : nil }
-                Text(copied ?? host ?? "New tab")
-                    .font(copied == nil ? Typeface.footnote : Typeface.footnoteStrong)
-                    .foregroundStyle(copied == nil ? p.text : p.accent)
-                    .lineLimit(1)
-                    .padding(.horizontal, 96)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            // Pick the window's tab up by its bar and drop it across to swap sides.
-            .modifier(OptionalTabDrag(tab: tab))
-
-            HStack {
-                HStack(spacing: 6) {
-                    Circle().fill(ink).frame(width: 7, height: 7)
-                    Text(space.name).font(Typeface.footnoteStrong).foregroundStyle(ink).lineLimit(1)
+            HStack(spacing: 6) {
+                if compact {
+                    Button {
+                        store.focusOtherPane()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.left.arrow.right")
+                            Text("\(paneIndex + 1) of 2").monospacedDigit()
+                        }
+                        .font(Typeface.footnoteStrong)
+                        .foregroundStyle(ink)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(p.raised, in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Switch to \(otherTitle)")
+                    .accessibilityValue("\(space.name), tab \(paneIndex + 1) of 2")
+                    .pointerHelp("Switch to \(otherTitle)")
+                } else {
+                    Button {
+                        store.focus(pane: paneIndex)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: focused ? "checkmark.circle.fill" : "circle")
+                                .font(.footnote)
+                            Text(space.name).font(Typeface.footnoteStrong).lineLimit(1)
+                        }
+                        .foregroundStyle(ink)
+                        .padding(.vertical, 5)
+                        .padding(.horizontal, 8)
+                        .background(p.raised, in: Capsule())
+                        .frame(maxWidth: 112, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .pointerHelp(paneIndex == 0 ? "Focus left pane" : "Focus right pane")
+                    .accessibilityLabel("\(space.name), \(paneIndex == 0 ? "left" : "right") pane")
+                    .accessibilityAddTraits(focused ? .isSelected : [])
                 }
-                .padding(.vertical, 5)
-                .padding(.horizontal, 10)
-                .background(p.raised, in: Capsule())
 
-                Spacer()
+                if compact {
+                    address(host)
+                        .highPriorityGesture(
+                            DragGesture(minimumDistance: 12).onEnded { drag in
+                                let delta = drag.translation
+                                if abs(delta.width) > max(30, abs(delta.height)) { store.focusOtherPane() }
+                            }
+                        )
+                } else {
+                    address(host).modifier(OptionalTabDrag(tab: tab))
+                }
 
                 Menu {
                     Button("Reload", systemImage: "arrow.clockwise") {
                         if let tab { store.engine.reload(tab.id) }
                     }
+                    .disabled(tab?.url == nil)
                     if let tab, store.canRead(tab.id) {
                         let reading = store.readerSession(for: tab.id) != nil
                         Button(reading ? "Hide Reader" : "Show Reader", systemImage: "doc.plaintext") {
@@ -388,8 +443,8 @@ struct PairBar: View {
                     Button("Swap sides", systemImage: "arrow.left.arrow.right") {
                         withAnimation(Motion.spring(reduce: reduceMotion)) { store.swapPair() }
                     }
-                    Button("Close this window", systemImage: "xmark.rectangle") {
-                        withAnimation(Motion.spring(reduce: reduceMotion)) { store.closePair(keeping: 1 - paneIndex) }
+                    Button("Separate tabs", systemImage: "rectangle.split.2x1.slash") {
+                        withAnimation(Motion.spring(reduce: reduceMotion)) { store.closePair(keeping: paneIndex) }
                     }
                 } label: {
                     Image(systemName: "ellipsis")
@@ -398,7 +453,7 @@ struct PairBar: View {
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Window options")
+                .accessibilityLabel(paneIndex == 0 ? "Left pane options" : "Right pane options")
             }
             .padding(.leading, 10)
 

@@ -92,7 +92,7 @@ struct BrowserCommands: Commands {
             Button(pinLabel) { store?.togglePinFocused() }
                 .keyboardShortcut("d")
                 .disabled(store?.focusedTab == nil || store?.focusedTab?.tier == .essential || store?.isPrivate == true)
-            Button(store?.isPair == true ? "Close the Pair" : "Open a Pair") { store?.togglePair() }
+            Button(store?.pairAction ?? "Pair with another tab…") { store?.togglePair() }
                 .keyboardShortcut("p", modifiers: [.command, .option])
                 .disabled(store == nil)
             Button("Focus the Other Window") { store?.focusOtherPane() }

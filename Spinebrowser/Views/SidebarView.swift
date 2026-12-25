@@ -38,6 +38,36 @@ struct SidebarView: View {
                 }
             }
             .keyboardTop($keyboardTop)
+            if let batch = store.library.lastShelved[space.id] {
+                HStack {
+                    Button {
+                        store.isArchiveOpen = true
+                    } label: {
+                        Label("\(batch.items.count) shelved", systemImage: "archivebox")
+                            .font(Typeface.countdown)
+                            .foregroundStyle(binding.ink(p))
+                            .frame(minHeight: Platform.isMac ? 28 : 44)
+                    }
+                    .accessibilityHint("Show the archive")
+                    Spacer()
+                    Button {
+                        withAnimation(Motion.spring(reduce: reduceMotion)) {
+                            store.library.undoShelving(in: space.id, batchID: batch.id)
+                        }
+                    } label: {
+                        Text("Undo")
+                            .font(Typeface.footnoteStrong)
+                            .foregroundStyle(binding.ink(p))
+                            .padding(.horizontal, 8)
+                            .frame(minHeight: Platform.isMac ? 28 : 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Undo archiving tabs")
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, SpineMetrics.rowInset)
+                .transition(.opacity)
+            }
             DownloadsLine(binding: binding)
             commandField(binding)
         }
@@ -55,30 +85,66 @@ struct SidebarView: View {
     // MARK: Header
 
     private func header(_ space: Space) -> some View {
-        HStack {
-            Text(space.name)
-                .font(Typeface.spaceTitle)
+        let target: CGFloat = Platform.isMac ? 28 : 44
+        // Keep room for the name, even at the narrowest sidebar width.
+        let available = width - SpineMetrics.leading - SpineMetrics.trailing - 8
+        let slots = min(4, max(1, Int((available - 108) / target)))
+        let limit = store.spaces.count > slots ? slots - 1 : slots
+        let visible = store.spaces.prefix(limit)
+        let hidden = store.spaces.count - visible.count
+        return HStack(spacing: 0) {
+            Menu {
+                SpaceChoices(space: space)
+            } label: {
+                HStack(spacing: 5) {
+                    Text(space.name).font(Typeface.spaceTitle).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                }
                 .foregroundStyle(space.binding.ink(p))
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            HStack(spacing: 8) {
-                ForEach(store.spaces) { other in
-                    let index = store.spaces.firstIndex { $0.id == other.id } ?? 9
+                .frame(minHeight: target)
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .pointerHelp("Switch or edit spaces")
+            .accessibilityLabel("\(space.name), switch or edit spaces")
+            Spacer(minLength: 4)
+            ForEach(visible) { other in
+                let index = store.spaces.firstIndex { $0.id == other.id } ?? 0
+                Button {
+                    withAnimation(Motion.spring(reduce: reduceMotion)) { store.switchSpace(to: other.id) }
+                } label: {
                     SpaceDot(space: other, isActive: other.id == space.id, ground: space.binding.tint(p),
                              activeSize: SpineMetrics.spaceDot)
-                        .pointerHelp(index < 9 ? "\(other.name) (⌃\(index + 1))" : other.name)
-                        .onTapGesture {
-                            withAnimation(Motion.spring(reduce: reduceMotion)) { store.switchSpace(to: other.id) }
-                        }
-                        .contextMenu { SpaceMenu(space: other) }
+                        .frame(width: target, height: target)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .pointerLift()
+                .pointerHelp("\(other.name) (⌃\(index + 1))")
+                .accessibilityLabel("\(other.name) space")
+                .accessibilityAddTraits(other.id == space.id ? .isSelected : [])
+                .contextMenu { SpaceMenu(space: other) }
+            }
+            if hidden > 0 {
+                Menu {
+                    SpaceChoices(space: space)
+                } label: {
+                    Text("+\(hidden)").font(Typeface.footnoteStrong)
+                        .foregroundStyle(space.binding.ink(p))
+                        .frame(width: target, height: target)
+                        .contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .pointerHelp("Show all spaces")
+                .accessibilityLabel("\(hidden) more spaces")
             }
         }
         .padding(.horizontal, 4)
-        .frame(height: 28)
         .contentShape(Rectangle())
-        .gesture(spaceSwipe)
+        .simultaneousGesture(spaceSwipe)
         .contextMenu { SpaceMenu(space: space) }
     }
 
@@ -166,8 +232,7 @@ struct SidebarView: View {
             HStack {
                 SectionLabel(text: store.isPrivate ? PrivateRules.listLabel : "Today", color: space.binding.secondary(p))
                 Spacer()
-                JustShelved(spaceID: space.id)
-                ArchiveCountdown(spaceID: space.id)
+                if !store.isPrivate { ArchiveCountdown(spaceID: space.id) }
             }
             .padding(.leading, SpineMetrics.rowInset)
             .padding(.trailing, 6)
@@ -237,6 +302,30 @@ struct SidebarView: View {
     }
 }
 
+/// The name and the compact strip expose the same destinations and actions.
+struct SpaceChoices: View {
+    let space: Space
+    @Environment(BrowserStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ForEach(Array(store.spaces.enumerated()), id: \.element.id) { index, other in
+            Button {
+                withAnimation(Motion.spring(reduce: reduceMotion)) { store.switchSpace(to: other.id) }
+            } label: {
+                let title = "\(other.emoji) \(other.name)   ⌃\(index + 1)"
+                if other.id == space.id {
+                    Label(title, systemImage: "checkmark")
+                } else {
+                    Text(title)
+                }
+            }
+        }
+        Divider()
+        SpaceMenu(space: space)
+    }
+}
+
 /// Long-press a space: name it, bind it, or start another.
 struct SpaceMenu: View {
     let space: Space
@@ -271,39 +360,7 @@ struct SpaceDot: View {
                     Circle().strokeBorder(ink, lineWidth: 1.5)
                 }
             }
-            .padding(6)
-            .contentShape(Rectangle())
-            .padding(-6)
-            .accessibilityElement()
-            .accessibilityLabel("\(space.name) space")
-            .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
-/// Where the tabs went: "2 shelved" in copper for a few seconds after they go. Tap for the archive.
-struct JustShelved: View {
-    let spaceID: UUID
-    @Environment(BrowserStore.self) private var store
-    @Environment(\.palette) private var p
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            if let last = store.library.lastShelved, last.spaceIDs.contains(spaceID),
-               context.date.timeIntervalSince(last.at) < 5 {
-                Button {
-                    store.isArchiveOpen = true
-                } label: {
-                    Label("\(last.count) shelved", systemImage: "archivebox")
-                        .font(Typeface.countdown)
-                        .foregroundStyle(p.time)
-                        .labelStyle(.titleAndIcon)
-                }
-                .buttonStyle(.plain)
-                .transition(.opacity.combined(with: .offset(y: 6)))
-                .accessibilityLabel("\(last.count) tabs moved to the archive. Show the archive")
-            }
-        }
-        .animation(.easeOut(duration: 0.3), value: store.library.lastShelved?.at)
+            .accessibilityHidden(true)
     }
 }
 
@@ -316,22 +373,30 @@ struct ArchiveCountdown: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            if let date = store.nextArchiveDate(in: spaceID) {
-                let remaining = max(0, date.timeIntervalSince(context.date))
-                Text(Self.format(remaining))
-                    .font(Typeface.countdown)
-                    .foregroundStyle(p.time)
-                    .padding(.vertical, 3)
-                    .padding(.horizontal, 8)
-                    .background(p.timeSoft, in: Capsule())
-                    .pointerHelp(Self.shelvesAt(date))
-                    .accessibilityLabel("Next tab archives in \(Self.spoken(remaining))")
+            if let next = store.library.nextArchive(in: spaceID) {
+                let remaining = max(0, next.date.timeIntervalSince(context.date))
+                Button {
+                    store.isArchiveOpen = true
+                } label: {
+                    Label(Self.format(remaining), systemImage: "archivebox")
+                        .labelStyle(.titleAndIcon)
+                        .font(Typeface.countdown)
+                        .foregroundStyle(p.time)
+                        .padding(.vertical, 3)
+                        .padding(.horizontal, 8)
+                        .background(p.timeSoft, in: Capsule())
+                        .frame(minHeight: Platform.isMac ? 28 : 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .pointerHelp("\(next.tab.displayTitle) · \(Self.shelvesAt(next.date)). Show archive")
+                .accessibilityLabel("Show archive. \(next.tab.displayTitle) archives in \(Self.spoken(remaining))")
             }
         }
     }
 
     static func format(_ seconds: TimeInterval) -> String {
-        let minutes = Int(seconds / 60)
+        let minutes = max(1, Int(ceil(seconds / 60)))
         let h = minutes / 60
         let m = minutes % 60
         return h > 0 ? String(format: "%dh %02dm", h, m) : "\(m)m"
@@ -346,8 +411,28 @@ struct ArchiveCountdown: View {
     }
 
     static func spoken(_ seconds: TimeInterval) -> String {
-        let minutes = Int(seconds / 60)
-        return minutes >= 60 ? "\(minutes / 60) hours \(minutes % 60) minutes" : "\(minutes) minutes"
+        let minutes = max(1, Int(ceil(seconds / 60)))
+        let hours = minutes / 60
+        let rest = minutes % 60
+        let hourText = hours == 1 ? "1 hour" : "\(hours) hours"
+        let minuteText = rest == 1 ? "1 minute" : "\(rest) minutes"
+        if hours == 0 { return minuteText }
+        return rest == 0 ? hourText : "\(hourText) \(minuteText)"
+    }
+}
+
+/// Shared by the selected tab and the Pair that contains it.
+struct SpineRowPaper: View {
+    let binding: SpaceBinding
+    var isFocused = true
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: SpineMetrics.rowRadius, style: .continuous)
+            .fill(p.raised)
+            .opacity(isFocused ? 1 : 0.6)
+            .shadow(color: p.text.opacity(p.isDark ? 0 : 0.08), radius: 1, y: 1)
+            .shadow(color: binding.ink(p).opacity(p.isDark ? 0 : 0.10), radius: 6, y: 4)
     }
 }
 
@@ -388,17 +473,13 @@ struct TabRow: View {
         .padding(.horizontal, SpineMetrics.rowInset)
         .background {
             if isActive {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(p.raised)
-                    .opacity(isFocused ? 1 : 0.6)
-                    .shadow(color: Color(hex: 0x221D18, opacity: p.isDark ? 0 : 0.08), radius: 1, y: 1)
-                    .shadow(color: binding.ink(p).opacity(p.isDark ? 0 : 0.10), radius: 6, y: 4)
+                SpineRowPaper(binding: binding, isFocused: isFocused)
             }
         }
         .overlay(alignment: .leading) {
             if isActive { ActiveMark(binding: binding, isFocused: isFocused).padding(.leading, 3) }
         }
-        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: SpineMetrics.rowRadius, style: .continuous))
         // A field can't sit inside a button, so the row steps out of its own while it's named.
         Group {
             if isRenaming {
@@ -527,7 +608,7 @@ struct TabMenu: View {
             Button("Open on the left", systemImage: "rectangle.lefthalf.inset.filled") { store.place(tab.id, inPane: 0) }
             Button("Open on the right", systemImage: "rectangle.righthalf.inset.filled") { store.place(tab.id, inPane: 1) }
         } else if store.focusedPane.tabID != tab.id {
-            Button("Open in a Pair", systemImage: "rectangle.split.2x1") { store.openPair(with: tab.id) }
+            Button("Pair with current tab", systemImage: "rectangle.split.2x1") { store.openPair(with: tab.id) }
         }
 
         Divider()

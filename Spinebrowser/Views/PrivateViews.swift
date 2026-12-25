@@ -325,7 +325,7 @@ struct PrivateTabMenu: View {
             Button("Open on the left", systemImage: "rectangle.lefthalf.inset.filled") { store.place(tab.id, inPane: 0) }
             Button("Open on the right", systemImage: "rectangle.righthalf.inset.filled") { store.place(tab.id, inPane: 1) }
         } else if store.focusedPane.tabID != tab.id {
-            Button("Open in a Pair", systemImage: "rectangle.split.2x1") { store.openPair(with: tab.id) }
+            Button("Pair with current tab", systemImage: "rectangle.split.2x1") { store.openPair(with: tab.id) }
         }
         Divider()
         TabLinkItems(tab: tab)

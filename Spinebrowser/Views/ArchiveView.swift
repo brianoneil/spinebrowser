@@ -34,6 +34,15 @@ struct ArchiveView: View {
                 .padding(.horizontal, 24)
                 .padding(.top, 6)
 
+            if let next = store.library.nextArchive(in: store.activeSpace.id) {
+                Text("Next in \(store.activeSpace.name) · \(next.tab.displayTitle)")
+                    .font(Typeface.footnote)
+                    .foregroundStyle(p.time)
+                    .lineLimit(2)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 4)
+            }
+
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .bold)).foregroundStyle(p.time)
                 TextField("Search the archive", text: $query)

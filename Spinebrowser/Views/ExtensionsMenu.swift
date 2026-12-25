@@ -52,7 +52,7 @@ struct ExtensionsMenu: View {
                         .disabled(!button.isEnabled)
                     }
                 }
-                Button("Manage extensions", systemImage: "gearshape") { store.isSettingsOpen = true }
+                Button("Manage extensions", systemImage: "gearshape") { store.manageExtensions() }
             } label: {
                 Group {
                     if isFetching {

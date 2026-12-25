@@ -36,7 +36,7 @@ struct StripView: View {
                         }
                         ForEach(entries.today) { item($0) }
                     }
-                    .frame(width: 50, alignment: .leading)
+                    .frame(width: SpineMetrics.stripSlotWidth, alignment: .leading)
                 }
                 .scrollIndicators(.hidden)
                 // A Pair on screen scrolls to its item; a tab on its own scrolls to itself, or to the
@@ -61,7 +61,7 @@ struct StripView: View {
         }
         .padding(.top, SpineMetrics.stripTop + spineTopInset)
         .padding(.bottom, 16)
-        .padding(.leading, 6)
+        .padding(.leading, SpineMetrics.stripInset)
         .frame(width: Metrics.stripWidth)
         .frame(maxHeight: .infinity)
         .background(binding.deep(p))
@@ -82,7 +82,7 @@ struct StripView: View {
         Group {
             switch entry {
             case .pair(let pair):
-                PairStripItem(pair: pair, binding: binding).id(pair.id)
+                PairRow(pair: pair, binding: binding, inStrip: true).id(pair.id)
             case .tab(let tab):
                 tabItem(tab, binding: binding)
             case .folder(let folder):
@@ -102,9 +102,8 @@ struct StripView: View {
     }
 
     private func spaceMark(_ space: Space) -> some View {
-        Button {
-            let next = store.spaces.firstIndex { $0.id == space.id }.map { ($0 + 1) % store.spaces.count } ?? 0
-            withAnimation(Motion.spring(reduce: reduceMotion)) { store.switchSpace(to: store.spaces[next].id) }
+        Menu {
+            SpaceChoices(space: space)
         } label: {
             let ink = space.binding.ink(p)
             Circle()
@@ -115,9 +114,13 @@ struct StripView: View {
                     Circle().fill(space.binding.deep(p))
                     Circle().strokeBorder(ink, lineWidth: 1.5)
                 }
+                .frame(width: SpineMetrics.touchTarget, height: SpineMetrics.touchTarget)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .pointerLift()
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .pointerHelp("Switch or edit spaces")
         .contextMenu { SpaceMenu(space: space) }
         .padding(.trailing, 6)
         .accessibilityLabel("\(space.name) space. Switch space")
@@ -139,6 +142,7 @@ struct StripView: View {
                 .overlay {
                     TabSoundBadge(tab: tab, binding: store.activeSpace.binding, ground: store.activeSpace.binding.deep(p))
                 }
+                .pointerHelp(tab.displayTitle)
                 .accessibilityLabel(tab.accessibleName)
                 .tabDragSource(tab)
                 .contextMenu { TabMenu(tab: tab) }
@@ -165,10 +169,13 @@ struct StripView: View {
                 .foregroundStyle(binding.ink(p))
                 .frame(width: 36, height: 36)
                 .background(binding.tint(p), in: Circle())
+                .frame(width: SpineMetrics.touchTarget, height: SpineMetrics.touchTarget)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .pointerLift()
         .padding(.trailing, 6)
+        .pointerHelp("Show sidebar")
         .accessibilityLabel("Show sidebar")
     }
 }
@@ -186,7 +193,7 @@ private struct SpineItem: View {
     var body: some View {
         let isActive = store.paneIndex(showing: tab.id) != nil
         let joins = isActive && !store.isPair
-        let width: CGFloat = joins ? 50 : 44
+        let width: CGFloat = joins ? SpineMetrics.stripSlotWidth : SpineMetrics.touchTarget
         let titleLength: CGFloat = isActive ? 76 : 92
         let shape = UnevenRoundedRectangle(
             topLeadingRadius: 12, bottomLeadingRadius: 12,
@@ -250,6 +257,7 @@ private struct SpineItem: View {
         }
         .tabDragSource(tab)
         .contextMenu { TabMenu(tab: tab) }
+        .pointerHelp(tab.displayTitle)
         .accessibilityLabel(tab.accessibleName)
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
@@ -285,8 +293,8 @@ private struct RailItem: View {
                         }
                     }
                 }
-                .frame(width: 44, height: 44)
-                .frame(width: 50, alignment: .leading)
+                .frame(width: SpineMetrics.touchTarget, height: SpineMetrics.touchTarget)
+                .frame(width: SpineMetrics.stripSlotWidth, alignment: .leading)
                 .background {
                     if isActive { shape.fill(p.page).opacity(isFocused ? 1 : 0.6) }
                 }
@@ -299,10 +307,11 @@ private struct RailItem: View {
         .pointerLift()
         .overlay(alignment: .topLeading) {
             TabSoundBadge(tab: tab, binding: binding, ground: isActive ? p.page : binding.deep(p))
-                .frame(width: 44, height: 44)
+                .frame(width: SpineMetrics.touchTarget, height: SpineMetrics.touchTarget)
         }
         .tabDragSource(tab)
         .contextMenu { TabMenu(tab: tab) }
+        .pointerHelp(tab.displayTitle)
         .accessibilityLabel(tab.accessibleName)
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }

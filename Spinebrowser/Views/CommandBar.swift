@@ -6,8 +6,25 @@ import SwiftUI
 struct CommandBar: View {
     /// Room the panel leaves above and to its right for controls floating over the page. The scrim
     /// still covers it.
+    var leadingClearance: CGFloat = 0
     var topClearance: CGFloat = 0
     var trailingClearance: CGFloat = 0
+
+    @Environment(BrowserStore.self) private var store
+
+    var body: some View {
+        // A command can lead straight into the chooser, or a new partner into a fresh address.
+        // Each gets a clean query, selection and native text field.
+        CommandPanel(leadingClearance: leadingClearance, topClearance: topClearance,
+                     trailingClearance: trailingClearance)
+            .id(store.isChoosingPair)
+    }
+}
+
+private struct CommandPanel: View {
+    let leadingClearance: CGFloat
+    let topClearance: CGFloat
+    let trailingClearance: CGFloat
 
     @Environment(BrowserStore.self) private var store
     @Environment(\.palette) private var p
@@ -18,6 +35,7 @@ struct CommandBar: View {
     @State private var isDeleting = false
     /// Global y of the keyboard's top edge; infinity while it's away.
     @State private var keyboardTop: CGFloat = .infinity
+    @State private var selection = CommandSelection()
     @State private var resultsHeight: CGFloat = 0
     /// iOS says a link is on the clipboard. Checking doesn't read it, so no paste alert shows.
     @State private var clipboardHasLink = false
@@ -26,8 +44,8 @@ struct CommandBar: View {
         let space = store.activeSpace
         let completion = currentCompletion
         let sections = CommandModel.sections(for: query, in: store, clipboardHasLink: clipboardHasLink, completion: completion)
-        // Return runs the top result. With nothing typed there is no top result to run.
-        let first = query.trimmingCharacters(in: .whitespaces).isEmpty ? nil : sections.first?.results.first
+        let rows = sections.flatMap(\.results)
+        let active = selection.active(in: rows, query: query)
         GeometryReader { geo in
             // Results stop above the keyboard and scroll when they don't fit.
             let top = geo.frame(in: .global).minY
@@ -39,21 +57,29 @@ struct CommandBar: View {
                 p.scrim
                     .contentShape(Rectangle())
                     .onTapGesture { dismiss() }
-                    .accessibilityLabel("Dismiss command bar")
+                    .accessibilityLabel(store.isChoosingPair ? "Cancel pairing" : "Dismiss command bar")
                     .accessibilityAddTraits(.isButton)
                     // The panel covers the scrim's centre, so assistive activation needs its own action.
                     .accessibilityAction { dismiss() }
 
                 VStack(spacing: 0) {
-                    field(space, suffix: completion?.suffix ?? "")
+                    field(space, suffix: active?.id == rows.first?.id ? completion?.suffix ?? "" : "", rows: rows, active: active)
                     if !sections.isEmpty {
                         Rectangle().fill(p.line).frame(height: 1)
-                        ScrollView {
-                            results(sections, top: first, binding: space.binding)
-                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { resultsHeight = $0 }
+                        ScrollViewReader { proxy in
+                            ScrollView {
+                                results(sections, top: active, binding: space.binding)
+                                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { resultsHeight = $0 }
+                            }
+                            .scrollBounceBehavior(.basedOnSize)
+                            .frame(height: min(resultsHeight, resultsMax))
+                            .onChange(of: active?.id) { _, id in
+                                if let id { proxy.scrollTo(id) }
+                            }
+                            .onChange(of: query) { _, _ in
+                                proxy.scrollTo("results-start", anchor: .top)
+                            }
                         }
-                        .scrollBounceBehavior(.basedOnSize)
-                        .frame(height: min(resultsHeight, resultsMax))
                     }
                 }
                 .background(p.raised, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
@@ -66,6 +92,7 @@ struct CommandBar: View {
                 .shadow(color: Color(hex: 0x221D18, opacity: p.isDark ? 0 : 0.18), radius: 24, y: 12)
                 .frame(maxWidth: 480)
                 .padding(.horizontal, 16)
+                .padding(.leading, leadingClearance)
                 .padding(.trailing, trailingClearance)
                 .padding(.top, panelTop)
                 .frame(maxWidth: .infinity)
@@ -91,15 +118,28 @@ struct CommandBar: View {
 
     private func results(_ sections: [CommandSection], top: CommandResult?, binding: SpaceBinding) -> some View {
         VStack(alignment: .leading, spacing: 4) {
+            Color.clear.frame(height: 0).id("results-start")
             ForEach(sections) { section in
-                SectionLabel(text: section.title, color: p.textSecondary)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 12)
-                    .padding(.bottom, 2)
+                Group {
+                    if store.isChoosingPair {
+                        Text(section.title)
+                            .font(Typeface.rowActive)
+                            .foregroundStyle(p.text)
+                            .lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        SectionLabel(text: section.title, color: p.textSecondary)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+                .padding(.bottom, 2)
                 ForEach(section.results) { result in
                     CommandRow(result: result, isTop: result.id == top?.id, binding: binding) {
                         run(result)
                     }
+                    .id(result.id)
+                    .accessibilityAddTraits(result.id == top?.id ? .isSelected : [])
                 }
             }
         }
@@ -111,34 +151,60 @@ struct CommandBar: View {
         isDeleting ? nil : CommandModel.completion(for: query, in: store)
     }
 
-    private func field(_ space: Space, suffix: String) -> some View {
+    private func field(_ space: Space, suffix: String, rows: [CommandResult], active: CommandResult?) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(space.binding.ink(p))
             CompletingTextField(
-                placeholder: "Search or command", text: $query, isDeleting: $isDeleting, suffix: suffix,
+                placeholder: store.isChoosingPair ? "Find a tab" : "Search or command",
+                text: Binding(get: { query }, set: { value in
+                    selection = CommandSelection()
+                    query = value
+                }),
+                isDeleting: $isDeleting, suffix: suffix,
                 textColor: p.text, tint: p.accent, highlight: space.binding.tint(p),
+                onMove: { step in
+                    selection.move(step, in: rows, query: query)
+                },
                 onCancel: dismiss
             ) {
-                let typed = !query.trimmingCharacters(in: .whitespaces).isEmpty
-                let sections = CommandModel.sections(
+                // A fast Return can arrive before the text field has rendered its last edit.
+                let latest = CommandModel.sections(
                     for: query, in: store, clipboardHasLink: clipboardHasLink, completion: currentCompletion
-                )
-                if typed, let top = sections.first?.results.first {
-                    run(top)
-                } else {
+                ).flatMap(\.results)
+                if let result = selection.active(in: latest, query: query) {
+                    run(result)
+                } else if !store.isChoosingPair {
                     dismiss()
                 }
             }
-            // Names where the result will land.
-            Text(space.name.uppercased())
-                .font(Typeface.sectionLabel)
-                .tracking(0.66)
-                .foregroundStyle(space.binding.ink(p))
-                .padding(.vertical, 4)
-                .padding(.horizontal, 8)
-                .background(space.binding.tint(p), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .accessibilityLabel(store.isChoosingPair ? "Find a tab to pair with the current tab" : "Search or command")
+            if store.isChoosingPair {
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(.plain)
+                    .font(Typeface.rowActive)
+                    .foregroundStyle(p.accent)
+                    .frame(minHeight: 44)
+            } else {
+                if selection.id != nil, active != nil {
+                    Text("↑↓  ↩")
+                        .font(Typeface.footnote)
+                        .foregroundStyle(p.textSecondary)
+                        .fixedSize()
+                        .accessibilityHidden(true)
+                }
+                // Names where the result will land.
+                Text(space.name.uppercased())
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .font(Typeface.sectionLabel)
+                    .tracking(0.66)
+                    .foregroundStyle(space.binding.ink(p))
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 8)
+                    .background(space.binding.tint(p), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
         }
         .padding(.horizontal, 18)
         .frame(height: 56)
@@ -147,17 +213,35 @@ struct CommandBar: View {
     private func run(_ result: CommandResult) {
         let forceNewTab = Platform.commandKeyHeld
         withAnimation(Motion.spring(reduce: reduceMotion)) {
-            store.isCommandBarOpen = false
+            if !store.isChoosingPair { store.isCommandBarOpen = false }
             CommandModel.run(result, in: store, forceNewTab: forceNewTab)
         }
     }
 
     private func checkClipboard() async {
+        guard !store.isChoosingPair else { return }
         clipboardHasLink = await Clipboard.hasLink()
     }
 
     private func dismiss() {
         withAnimation(Motion.spring(reduce: reduceMotion)) { store.isCommandBarOpen = false }
+    }
+}
+
+/// A late clipboard or history result can shift indices. Follow the chosen row by identity.
+struct CommandSelection {
+    private(set) var id: String?
+
+    func active(in rows: [CommandResult], query: String) -> CommandResult? {
+        if let id { return rows.first { $0.id == id } }
+        return query.trimmingCharacters(in: .whitespaces).isEmpty ? nil : rows.first
+    }
+
+    mutating func move(_ step: Int, in rows: [CommandResult], query: String) {
+        guard !rows.isEmpty else { return }
+        let currentID = active(in: rows, query: query)?.id
+        let index = rows.firstIndex { $0.id == currentID } ?? (step > 0 ? -1 : rows.count)
+        id = rows[min(max(0, index + step), rows.count - 1)].id
     }
 }
 
@@ -221,7 +305,7 @@ private struct CommandRow: View {
     @ViewBuilder
     private var glyph: some View {
         switch result.kind {
-        case .tab(let tab):
+        case .tab(let tab), .pairWith(let tab?):
             FaviconView(tab: tab, size: 24)
         case .visit(let visit):
             FaviconView(visit: visit, size: 24)
@@ -274,11 +358,12 @@ struct CommandResult: Identifiable {
         case pin(UUID), unpin(UUID)
         case moveToSpace(UUID, UUID)
         case togglePair
+        case pairWith(BrowserTab?)
         case archiveToday
         case showArchive
         case showHistory
         case showDownloads
-        case showSettings
+        case showSettings, manageExtensions
         case importFromArc
         case findExtensions
         case newTab
@@ -326,6 +411,7 @@ enum CommandModel {
         for rawQuery: String, in store: BrowserStore, clipboardHasLink: Bool = false, completion: CommandCompletion? = nil
     ) -> [CommandSection] {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
+        if store.isChoosingPair { return [pairChoices(for: query, in: store)] }
         var sections: [CommandSection] = []
 
         // A script address isn't searched for or gone to. The one thing to do with it is keep it.
@@ -459,7 +545,7 @@ enum CommandModel {
 
     /// Names the window a result lands in, when there are two.
     private static func side(in store: BrowserStore) -> String {
-        store.isPair ? (store.focusedPaneIndex == 0 ? " on the left" : " on the right") : ""
+        store.paneAction("")
     }
 
     private static func goTo(_ query: String, in store: BrowserStore) -> CommandResult? {
@@ -479,7 +565,7 @@ enum CommandModel {
     /// (visited today or within the hour). A command whose name starts with what you typed
     /// beats history: "set" still runs Settings.
     static func completion(for raw: String, in store: BrowserStore, now: Date = .now) -> CommandCompletion? {
-        guard !raw.isEmpty, !raw.contains(" "), !Bookmarklet.isScriptText(raw) else { return nil }
+        guard !store.isChoosingPair, !raw.isEmpty, !raw.contains(" "), !Bookmarklet.isScriptText(raw) else { return nil }
         // Match past a scheme or www. you typed, but keep them in what the field shows.
         var typed = raw.lowercased()
         for scheme in ["https://", "http://"] where typed.hasPrefix(scheme) { typed.removeFirst(scheme.count) }
@@ -651,6 +737,35 @@ enum CommandModel {
         })
     }
 
+    /// Only tabs that can join this page. Typing here never navigates or runs a command.
+    private static func pairChoices(for query: String, in store: BrowserStore) -> CommandSection {
+        let current = store.focusedTab?.displayTitle ?? "New tab"
+        let candidates = store.pairCandidates
+        let matches = candidates.compactMap { tab -> (BrowserTab, Int)? in
+            score(query, tab.displayTitle + " " + (tab.host ?? "")).map { (tab, $0) }
+        }.sorted { lhs, rhs in
+            lhs.1 == rhs.1 ? lhs.0.lastActiveAt > rhs.0.lastActiveAt : lhs.1 > rhs.1
+        }
+        var rows: [CommandResult] = []
+        if query.isEmpty {
+            rows.append(CommandResult(
+                id: "pair-new", kind: .pairWith(nil), title: "New tab", symbol: "plus",
+                spokenTitle: "Pair \(current) with a new tab"
+            ))
+        }
+        for (tab, _) in matches {
+            let detail = [tab.host, place(of: tab, in: store)].compactMap { $0 }.joined(separator: " · ")
+            rows.append(CommandResult(
+                id: "pair-\(tab.id)", kind: .pairWith(tab), title: tab.displayTitle,
+                subtitle: detail, trailing: "Pair", spokenTitle: "Pair with \(tab.displayTitle), \(detail)"
+            ))
+        }
+        let heading = rows.isEmpty
+            ? "No matching tabs in \(store.activeSpace.name). Try a shorter search."
+            : "Pair “\(current)” with…"
+        return CommandSection(title: heading, results: rows)
+    }
+
     private static func openTabs(matching query: String, in store: BrowserStore) -> [CommandResult] {
         let focusedID = store.focusedPane.tabID
         // A bookmarklet runs on a page, so "Switch" would be a lie. It lives in the Spine.
@@ -679,7 +794,9 @@ enum CommandModel {
             place += " · \(space.name)"
         }
         if store.isPair, let side = store.paneIndex(showing: tab.id) {
-            place += " · in the Pair, \(side == 0 ? "left" : "right") window"
+            place += store.hasRoomForPair
+                ? " · in the Pair, \(side == 0 ? "left" : "right") window"
+                : " · in the Pair, \(side + 1) of 2"
         }
         return place
     }
@@ -760,15 +877,15 @@ enum CommandModel {
             ))
         }
         commands.append(CommandResult(
-            id: "pair", kind: .togglePair, title: store.isPair ? "Close the Pair" : "Open a Pair",
-            symbol: "rectangle.split.2x1"
+            id: "pair", kind: .togglePair, title: store.pairAction,
+            symbol: store.pairSymbol, keywords: "pair split"
         ))
         commands.append(CommandResult(id: "new", kind: .newTab, title: "New tab", symbol: "plus"))
         commands.append(CommandResult(
             id: "archive-today", kind: .archiveToday, title: "Archive all Today tabs", symbol: "archivebox"
         ))
         commands += TabActions.commands(in: store)
-        commands.append(CommandResult(id: "archive", kind: .showArchive, title: "Show the archive", symbol: "clock"))
+        commands.append(CommandResult(id: "archive", kind: .showArchive, title: "Show the archive", symbol: "archivebox"))
         commands.append(CommandResult(
             id: "history", kind: .showHistory, title: "Show history", subtitle: "Every page you've visited, by day",
             symbol: "clock.arrow.circlepath"
@@ -784,7 +901,7 @@ enum CommandModel {
             symbol: "puzzlepiece.extension"
         ))
         commands.append(CommandResult(
-            id: "manage-extensions", kind: .showSettings, title: "Manage extensions", subtitle: "In Settings",
+            id: "manage-extensions", kind: .manageExtensions, title: "Manage extensions", subtitle: "In Settings",
             symbol: "puzzlepiece.extension"
         ))
         commands.append(CommandResult(
@@ -845,11 +962,13 @@ enum CommandModel {
         case .unpin(let id): store.setTier(.today, for: id)
         case .moveToSpace(let id, let space): store.move(id, toSpace: space)
         case .togglePair: store.togglePair()
+        case .pairWith(let tab): store.choosePairPartner(tab?.id)
         case .archiveToday: store.archiveAllToday()
         case .showArchive: store.isArchiveOpen = true
         case .showHistory: store.showHistory()
         case .showDownloads: store.showDownloads()
         case .showSettings: store.isSettingsOpen = true
+        case .manageExtensions: store.manageExtensions()
         case .importFromArc: store.isImportOpen = true
         case .findExtensions: store.newTab(url: ChromeWebStore.home)
         case .newTab: store.newTab()

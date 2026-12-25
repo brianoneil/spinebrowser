@@ -47,8 +47,13 @@ final class Library {
     @ObservationIgnored private var articles: [UUID: Article] = [:]
     /// Tabs on their way to the archive. Their rows tilt onto the shelf as they go.
     private(set) var shelving: Set<UUID> = []
-    /// The last tabs to shelve, by space, so the Spine can say how many just went.
-    private(set) var lastShelved: (spaceIDs: Set<UUID>, count: Int, at: Date)?
+    /// Undo only the latest batch in this Space, without navigating the active window.
+    struct ShelvedBatch {
+        let id = UUID()
+        var items: [(position: Int, tab: BrowserTab, archiveID: UUID)] = []
+        var pairs: [TabPair] = []
+    }
+    private(set) var lastShelved: [UUID: ShelvedBatch] = [:]
     /// Private windows open now, each over a library of its own. Memory only: never saved or synced.
     private(set) var privateSessions: [PrivateSession] = []
     /// True for a private window's library. Nothing in it is saved, synced or recorded.
@@ -586,9 +591,10 @@ final class Library {
         for window in liveWindows where window.focusedPane.spaceID == spaceID || window.panes.contains(where: { $0.spaceID == spaceID }) {
             window.switchSpace(to: fallback)
         }
-        tabs.filter { $0.spaceID == spaceID }.forEach(shelve)
+        tabs.filter { $0.spaceID == spaceID }.forEach { shelve($0) }
         folders.removeAll { $0.spaceID == spaceID }
         linkRules.removeAll { $0.spaceID == spaceID }
+        lastShelved[spaceID] = nil
         spaces.remove(at: index)
         reconcileWindows()
         scheduleSave()
@@ -929,14 +935,15 @@ final class Library {
     }
 
     /// When the next unpinned tab in this space archives. Tabs on screen don't count down.
-    func nextArchiveDate(in spaceID: UUID) -> Date? {
-        guard let interval = archiveInterval else { return nil }
+    func nextArchive(in spaceID: UUID) -> (tab: BrowserTab, date: Date)? {
+        guard let interval = archiveInterval, !isPrivate else { return nil }
         let shown = shownTabIDs
-        return today(in: spaceID)
-            .filter { !shown.contains($0.id) }
-            .map { $0.lastActiveAt.addingTimeInterval(interval) }
-            .min()
+        guard let tab = today(in: spaceID).filter({ !shown.contains($0.id) })
+            .min(by: { $0.lastActiveAt < $1.lastActiveAt }) else { return nil }
+        return (tab, tab.lastActiveAt.addingTimeInterval(interval))
     }
+
+    func nextArchiveDate(in spaceID: UUID) -> Date? { nextArchive(in: spaceID)?.date }
 
     var nextArchiveDate: Date? {
         spaces.compactMap { nextArchiveDate(in: $0.id) }.min()
@@ -987,20 +994,71 @@ final class Library {
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(40))
             guard let self else { return }
-            let still = self.tabs.filter { ids.contains($0.id) }
-            withAnimation(.timingCurve(0.5, 0, 0.3, 1, duration: 0.5)) {
-                still.forEach(self.shelve)
-                self.reconcileWindows()
-                self.lastShelved = (Set(still.compactMap(\.spaceID)), still.count, .now)
+            defer { self.shelving.subtract(ids) }
+            // During the transition another window may have shown or pinned a candidate.
+            let shown = self.shownTabIDs
+            let still = self.tabs.filter {
+                ids.contains($0.id) && $0.tier == .today && !shown.contains($0.id)
             }
-            self.shelving.subtract(ids)
+            guard !still.isEmpty else { return }
+            var batches: [UUID: ShelvedBatch] = [:]
+            // Global indices shift when other Spaces archive at the same time.
+            let order = Dictionary(grouping: self.tabs.filter { $0.tier == .today }, by: \.spaceID)
+            let positions = Dictionary(uniqueKeysWithValues: order.values.flatMap { group in
+                group.enumerated().map { ($0.element.id, $0.offset) }
+            })
+            let oldPairs = self.pairs
+            withAnimation(.timingCurve(0.5, 0, 0.3, 1, duration: 0.5)) {
+                for tab in still {
+                    let archiveID = UUID()
+                    self.shelve(tab, archiveID: archiveID)
+                    if let spaceID = tab.spaceID, !self.isPrivate {
+                        batches[spaceID, default: ShelvedBatch()].items.append((positions[tab.id] ?? 0, tab, archiveID))
+                    }
+                }
+                self.reconcileWindows()
+            }
+            for (spaceID, var batch) in batches {
+                let removed = Set(batch.items.map(\.tab.id))
+                batch.pairs = oldPairs.filter { !removed.isDisjoint(with: $0.tabIDs) }
+                self.lastShelved[spaceID] = batch
+                let token = batch.id
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(12))
+                    if self?.lastShelved[spaceID]?.id == token { self?.lastShelved[spaceID] = nil }
+                }
+            }
             self.scheduleSave()
         }
     }
 
+    func undoShelving(in spaceID: UUID, batchID: UUID) {
+        guard let batch = lastShelved[spaceID], batch.id == batchID, space(id: spaceID) != nil else { return }
+        lastShelved[spaceID] = nil
+        let archived = Set(archive.map(\.id))
+        var consumed = Set<UUID>()
+        for item in batch.items {
+            // Blank tabs have no Archive entry. Keep them when undoing a Pair.
+            guard (item.tab.url == nil || archived.contains(item.archiveID)), tab(id: item.tab.id) == nil else { continue }
+            var restored = item.tab
+            restored.lastActiveAt = .now
+            let siblings = tabs.indices.filter { tabs[$0].tier == .today && tabs[$0].spaceID == spaceID }
+            let index = item.position < siblings.count ? siblings[item.position] : siblings.last.map { $0 + 1 } ?? tabs.count
+            tabs.insert(restored, at: index)
+            extensions.tabOpened(restored.id)
+            consumed.insert(item.archiveID)
+        }
+        archive.removeAll { consumed.contains($0.id) }
+        for pair in batch.pairs where pair.tabIDs.allSatisfy({ tab(id: $0) != nil && self.pair(containing: $0) == nil && !isShown($0) }) {
+            pairs.append(pair)
+        }
+        reconcileWindows()
+        scheduleSave()
+    }
+
     /// A Pair's tabs are shown and touched together, so they come due together. A pinned partner
     /// stays behind as an ordinary tab.
-    private func shelve(_ tab: BrowserTab) {
+    private func shelve(_ tab: BrowserTab, archiveID: UUID = UUID()) {
         pairs.removeAll { $0.tabIDs.contains(tab.id) }
         engine.discard(tab.id)
         runtime[tab.id] = nil
@@ -1009,7 +1067,7 @@ final class Library {
         tabs.removeAll { $0.id == tab.id }
         guard let url = tab.url, !tab.isBookmarklet, PrivateRules.leaves(.archiveEntry, isPrivate: isPrivate) else { return }
         archive.insert(
-            ArchivedTab(url: url, title: tab.displayTitle, spaceID: tab.spaceID, tileHex: tab.tileHex),
+            ArchivedTab(id: archiveID, url: url, title: tab.displayTitle, spaceID: tab.spaceID, tileHex: tab.tileHex),
             at: 0
         )
     }
@@ -1030,6 +1088,10 @@ final class Library {
     func takeFromArchive(_ archivedID: UUID) -> ArchivedTab? {
         guard let i = archive.firstIndex(where: { $0.id == archivedID }) else { return nil }
         let item = archive.remove(at: i)
+        if let spaceID = item.spaceID, var batch = lastShelved[spaceID] {
+            batch.items.removeAll { $0.archiveID == archivedID }
+            lastShelved[spaceID] = batch.items.isEmpty ? nil : batch
+        }
         scheduleSave()
         return item
     }
@@ -1140,6 +1202,7 @@ final class Library {
         await engine.removeWebsiteData()
         engine.discardAll()
         runtime.removeAll()
+        lastShelved.removeAll()
         archive.removeAll()
         history.removeAll()
         HistoryPersistence.save(history)
@@ -1423,6 +1486,7 @@ extension Library {
         liveWindows.forEach { $0.dismissGlance() }
         tabs.map(\.id).forEach(close)
         recentlyClosed.removeAll()
+        lastShelved.removeAll()
         archive.removeAll()
         engine.discardEverything()
         favicons.clear()
@@ -1500,7 +1564,7 @@ extension Library {
             for window in liveWindows where window.panes.contains(where: { !spaceIDs.contains($0.spaceID) }) {
                 window.switchSpace(to: fallback)
             }
-            tabs.filter { $0.tier == .today && $0.spaceID.map { !spaceIDs.contains($0) } == true }.forEach(shelve)
+            tabs.filter { $0.tier == .today && $0.spaceID.map { !spaceIDs.contains($0) } == true }.forEach { shelve($0) }
         }
 
         // Folders as every device has them; open or shut in the Sidebar stays this device's habit.

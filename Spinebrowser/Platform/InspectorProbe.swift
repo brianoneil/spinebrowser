@@ -35,7 +35,7 @@ enum InspectorProbe {
         case "log":
             await logPages()
         case "pair":
-            store.togglePair()
+            DebugFlags.toggleTestPair(store)
         default:
             #if os(macOS)
             if mode.hasPrefix("menu:") { await rightClick(String(mode.dropFirst(5)), store: store) }

@@ -187,6 +187,10 @@ enum SpineMetrics {
     /// Under the app's own bar the Space mark centres on the Sidebar's Space title, so the Space
     /// stays at one height as the Spine changes width.
     static let stripTop: CGFloat = Platform.drawsOwnToolbar ? 28 : 40
+    static let touchTarget: CGFloat = 44
+    static let stripInset: CGFloat = 6
+    static let stripSlotWidth = Metrics.stripWidth - stripInset
+    static let rowRadius: CGFloat = 10
     static let rowVertical: CGFloat = Platform.isMac ? 8 : 9
     /// Rows and section labels share this inset, so labels line up with the favicons.
     static let rowInset: CGFloat = Platform.isMac ? 8 : 10

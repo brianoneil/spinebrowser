@@ -167,7 +167,9 @@ final class WebContainerView: NSView, NSGestureRecognizerDelegate {
     }
 
     func show(_ webView: WKWebView?) {
-        if current === webView, webView.map(holds) ?? false { return }
+        // SwiftUI can update the outgoing card while the incoming Pair already owns its page.
+        // Only a new assignment or a window activation should take that page back.
+        if current === webView { return }
         if let shown, shown.superview === self { shown.removeFromSuperview() }
         current = webView
         shown = nil

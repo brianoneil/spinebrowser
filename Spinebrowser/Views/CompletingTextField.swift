@@ -3,6 +3,25 @@ import SwiftUI
 #if os(iOS)
 import UIKit
 
+/// Leave modifiers and composition to the text system.
+private final class CommandInput: UITextField {
+    var moveResult: ((Int) -> Void)?
+    var cancel: (() -> Void)?
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if markedTextRange == nil, presses.count == 1, let key = presses.first?.key,
+           key.modifierFlags.intersection([.shift, .control, .alternate, .command]).isEmpty {
+            switch key.keyCode {
+            case .keyboardUpArrow: moveResult?(-1); return
+            case .keyboardDownArrow: moveResult?(1); return
+            case .keyboardEscape: cancel?(); return
+            default: break
+            }
+        }
+        super.pressesBegan(presses, with: event)
+    }
+}
+
 /// A text field that finishes what you're typing. The suggested rest of the address sits
 /// highlighted after the cursor: keep typing and it follows along, Backspace drops it, moving
 /// the cursor past it keeps it, Return goes there.
@@ -21,11 +40,14 @@ struct CompletingTextField: UIViewRepresentable {
     let tint: Color
     /// Behind the suggestion. Matches the top hit row it leads to.
     let highlight: Color
+    let onMove: (Int) -> Void
     var onCancel: () -> Void = {}
     let onSubmit: () -> Void
 
     func makeUIView(context: Context) -> UITextField {
-        let field = UITextField()
+        let field = CommandInput()
+        field.moveResult = { [weak coordinator = context.coordinator] in coordinator?.parent.onMove($0) }
+        field.cancel = { [weak coordinator = context.coordinator] in coordinator?.parent.onCancel() }
         field.placeholder = placeholder
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
@@ -155,7 +177,7 @@ struct CompletingTextField: UIViewRepresentable {
 import AppKit
 
 /// The Mac keeps the same field contract, with an NSTextField underneath. The inline suggestion
-/// is drawn by the results list here; the field itself stays plain, and Return runs the top hit.
+/// is drawn by the results list here; the field itself stays plain, and Return runs the highlighted result.
 struct CompletingTextField: NSViewRepresentable {
     let placeholder: String
     @Binding var text: String
@@ -164,6 +186,7 @@ struct CompletingTextField: NSViewRepresentable {
     let textColor: Color
     let tint: Color
     let highlight: Color
+    let onMove: (Int) -> Void
     var onCancel: () -> Void = {}
     let onSubmit: () -> Void
 
@@ -211,6 +234,11 @@ struct CompletingTextField: NSViewRepresentable {
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
+            if commandSelector == #selector(NSResponder.moveUp(_:)) || commandSelector == #selector(NSResponder.moveDown(_:)) {
+                parent.onMove(commandSelector == #selector(NSResponder.moveUp(_:)) ? -1 : 1)
+                return true
+            }
             if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
                 parent.onCancel()
                 return true

@@ -260,12 +260,12 @@ extension RootView {
         let runtime = store.focusedRuntime
         let focusedID = store.focusedPane.tabID
         ToolbarItemGroup(placement: .topBarLeading) {
-            Button("Back", systemImage: "chevron.left") {
+            Button(store.paneAction("Back"), systemImage: "chevron.left") {
                 withAnimation(spring) { store.goBack() }
             }
             .disabled(!store.canGoBack)
             .tint(palette.text)
-            Button("Forward", systemImage: "chevron.right") {
+            Button(store.paneAction("Forward"), systemImage: "chevron.right") {
                 if let focusedID { store.engine.goForward(focusedID) }
             }
             .disabled(!runtime.canGoForward)
@@ -274,7 +274,7 @@ extension RootView {
 
         ToolbarItem(placement: .topBarTrailing) {
             if let url = store.focusedTab.flatMap({ store.currentURL(for: $0) }) {
-                ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") }
+                ShareLink(item: url) { Label(store.paneAction("Share page"), systemImage: "square.and.arrow.up") }
                     .tint(palette.text)
             } else {
                 Button("Share", systemImage: "square.and.arrow.up") {}.disabled(true)
@@ -282,14 +282,14 @@ extension RootView {
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
         ToolbarItem(placement: .topBarTrailing) {
-            Button(store.isPair ? "Close the Pair" : "Open a Pair", systemImage: "rectangle.split.2x1") {
+            Button(store.pairAction, systemImage: store.pairSymbol) {
                 withAnimation(spring) { store.togglePair() }
             }
-            .tint(palette.text)
+            .tint(store.isPair ? palette.accent : palette.text)
         }
 
         ToolbarItem(placement: .bottomBar) {
-            Button("Spine", systemImage: "sidebar.left") {
+            Button(store.spineAction, systemImage: "sidebar.left") {
                 withAnimation(spring) { store.cycleSpine() }
             }
             .tint(palette.text)

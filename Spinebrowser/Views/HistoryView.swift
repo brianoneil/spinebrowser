@@ -235,7 +235,7 @@ struct HistoryView: View {
         .accessibilityAddTraits(.isButton)
         .contextMenu {
             Button("Open", systemImage: "arrow.up.right") { store.openFromHistory(visit.url) }
-            Button("Open in a Pair", systemImage: "rectangle.split.2x1") { store.openFromHistoryInPair(visit.url) }
+            Button(store.isPair ? "Open in other pane" : "Pair with current tab", systemImage: "rectangle.split.2x1") { store.openFromHistoryInPair(visit.url) }
             Button("Copy Link", systemImage: "link") { Clipboard.copy(visit.url) }
             Divider()
             Button("Remove from History", systemImage: "trash", role: .destructive) { remove(entry) }
@@ -247,7 +247,7 @@ struct HistoryView: View {
                 .tint(p.textSecondary)
         }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            Button("Open in a Pair", systemImage: "rectangle.split.2x1") { store.openFromHistoryInPair(visit.url) }
+            Button(store.isPair ? "Open in other pane" : "Pair with current tab", systemImage: "rectangle.split.2x1") { store.openFromHistoryInPair(visit.url) }
                 .tint(p.accent)
         }
     }

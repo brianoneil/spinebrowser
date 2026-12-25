@@ -14,6 +14,8 @@ final class BrowserStore {
         didSet {
             // A window coming back doesn't claim its tabs until the library knows it, so it yields
             // to the window already showing them.
+            // A choice belongs to the page and Space where it was requested.
+            if isChoosingPair, panes != oldValue { isCommandBarOpen = false }
             guard panes.map(\.tabID) != oldValue.map(\.tabID) else { return }
             // A Glance belongs to the pages it was opened over. Change them and it goes.
             if glance != nil { dismissGlance() }
@@ -37,14 +39,20 @@ final class BrowserStore {
     /// The Pair on screen. Set exactly when two windows show, and their tabs match it.
     private(set) var shownPairID: UUID?
 
-    var isCommandBarOpen = false
+    private enum CommandMode { case browse, choosePair }
+    private var commandMode: CommandMode?
+    var isChoosingPair: Bool { commandMode == .choosePair }
+    var isCommandBarOpen: Bool {
+        get { commandMode != nil }
+        set { commandMode = newValue ? .browse : nil }
+    }
     /// A link peeked at over the other window. One at a time.
     private(set) var glance: Glance?
     /// The window can show two pages side by side. The cover and narrow iPad windows can't.
-    @ObservationIgnored var hasRoomForPair = true
+    var hasRoomForPair = true
     /// The window is wide enough for the Spine beside the page. Below that the Spine button pulls
     /// the Sidebar over the page instead.
-    @ObservationIgnored var hasRoomForSpine = true
+    var hasRoomForSpine = true
     var isSidebarOverlayOpen = false
     /// The folder whose card is out beside the strip. One at a time.
     private(set) var openFolderID: UUID?
@@ -73,7 +81,15 @@ final class BrowserStore {
     var isDownloadsOpen = false
     /// The space being named and bound, if its sheet is up.
     var editingSpaceID: UUID?
-    var isSettingsOpen = false
+    var isSettingsOpen = false {
+        didSet { if !isSettingsOpen { opensExtensionSettings = false } }
+    }
+    private(set) var opensExtensionSettings = false
+
+    func manageExtensions() {
+        opensExtensionSettings = true
+        isSettingsOpen = true
+    }
     /// The sheet that brings in Spaces, tabs and history from Arc.
     var isImportOpen = false
     /// The Mac's find bar, and what's in it.
@@ -91,7 +107,7 @@ final class BrowserStore {
     /// Duo's column, open or closed, or another phone's top and bottom bars.
     private(set) var columnRunsUnder = false
     /// The system lays its controls out as a column on the right, as on the Duo. Other phones use bars.
-    @ObservationIgnored var hasSystemColumn = true
+    var hasSystemColumn = true
 
     @ObservationIgnored private var lastTabBySpace: [UUID: UUID] = [:]
     @ObservationIgnored private var lastStrip: SpineState = .spines
@@ -159,6 +175,12 @@ final class BrowserStore {
     }
 
     var shownPair: TabPair? { pair(id: shownPairID) }
+
+    /// A waiting Pair has no selected side, even when another Pair is on screen.
+    func focusedSide(of pair: TabPair) -> Int? {
+        shownPairID == pair.id ? focusedPaneIndex : nil
+    }
+
     /// Where the divider of the Pair on screen rests, as a share of the page row. Nil is the middle,
     /// which on the Duo is the fold.
     var pairSplit: Double? { shownPair?.split }
@@ -697,30 +719,47 @@ final class BrowserStore {
     // MARK: The Pair
 
     func togglePair() {
-        if isPair { closePair() } else { openPair() }
+        if isPair {
+            isCommandBarOpen = false
+            closePair()
+        } else if isChoosingPair {
+            isCommandBarOpen = false
+        } else {
+            freshPrompt?.cancel()
+            dismissGlance()
+            isSidebarOverlayOpen = false
+            commandMode = .choosePair
+        }
     }
 
-    /// Pairs the tab on screen with another, which takes the given side. Without one, the space's
-    /// most recent tab outside a Pair and off screen everywhere joins, or a fresh tab.
-    func openPair(with tabID: UUID? = nil, onSide side: Int = 1) {
-        guard !isPair, let current = panes.first, !(tabID.map(isBookmarklet) ?? false) else { return }
-        let spaceID = current.spaceID
-        let anchor = current.tabID ?? library.insertTab(url: nil, spaceID: spaceID).id
-        let shown = library.shownTabIDs
-        let companion: UUID
-        if let tabID, tabID != anchor, tab(id: tabID) != nil {
-            companion = tabID
-        } else if let other = (today(in: spaceID) + pinned(in: spaceID))
-            .filter({ $0.id != anchor && !$0.isBookmarklet && pair(containing: $0.id) == nil && !shown.contains($0.id) })
-            .max(by: { $0.lastActiveAt < $1.lastActiveAt }) {
-            companion = other.id
-        } else {
-            companion = library.insertTab(url: nil, spaceID: spaceID).id
+    /// Leave other windows and saved Pairs intact. A blank page has its own New tab action.
+    var pairCandidates: [BrowserTab] {
+        let unavailable = library.shownTabIDs.union(pairs.flatMap(\.tabIDs))
+        return tabs.filter {
+            $0.spaceID == focusedPane.spaceID && $0.id != focusedPane.tabID &&
+                $0.url != nil && !$0.isBookmarklet && !unavailable.contains($0.id)
         }
+    }
+
+    /// Recheck the choice in case another window took the tab while the picker was open.
+    func choosePairPartner(_ tabID: UUID?) {
+        guard isChoosingPair, !isPair else { return }
+        if let tabID, !pairCandidates.contains(where: { $0.id == tabID }) { return }
+        isCommandBarOpen = false
+        let partner = tabID ?? library.insertTab(url: nil, spaceID: focusedPane.spaceID).id
+        openPair(with: partner)
+        if tabID == nil { isCommandBarOpen = true }
+    }
+
+    /// A menu, drop or picker has already identified both tabs.
+    func openPair(with companion: UUID, onSide side: Int = 1) {
+        guard !isPair, let current = panes.first, companion != current.tabID,
+              let partner = tab(id: companion), !partner.isBookmarklet else { return }
+        let anchor = current.tabID ?? library.insertTab(url: nil, spaceID: current.spaceID).id
         let pair = TabPair(tabIDs: side == 0 ? [companion, anchor] : [anchor, companion])
         library.addPair(pair)
         show(pair, focusing: companion)
-        if let spaceID = tab(id: companion)?.spaceID { lastTabBySpace[spaceID] = companion }
+        if let spaceID = partner.spaceID { lastTabBySpace[spaceID] = companion }
         library.scheduleSave()
     }
 

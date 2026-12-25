@@ -55,7 +55,7 @@ extension DebugFlags {
     /// - SPINE_OPEN_FOLDER=Treks: that folder's card from the strip, or the folder in place in the Sidebar.
     /// - SPINE_STAGE="wait:1;card:Treks;wait:1;select:Basecamp Dolomites": steps, run in order.
     ///   card, close, fold, select, file (tab>folder), unfile, new, rename, delete, spine, wait,
-    ///   settings, bar, rename-tab, name-tab (tab>name), bookmarklet, incoming, rule (text>Space),
+    ///   settings, bar, pair-picker, rename-tab, name-tab (tab>name), bookmarklet, incoming, rule (text>Space),
     ///   profiles (see ProfileProbe; profiles:leave and profiles:check test a quit mid-removal),
     ///   import (an Arc folder, brought in with the preview's starting choices),
     ///   import-sheet (start, found or done>an Arc folder: the import sheet on that moment),
@@ -106,6 +106,7 @@ extension DebugFlags {
             case "spine": if let state = SpineState(rawValue: argument) { store.setSpine(state) }
             case "settings": store.isSettingsOpen = true
             case "bar": store.isCommandBarOpen = true
+            case "pair-picker": store.togglePair()
             case "rename-tab": if let tab = tab(argument) { store.beginRenamingTab(tab.id) }
             case "name-tab":
                 let names = argument.split(separator: ">").map(String.init)
@@ -119,6 +120,7 @@ extension DebugFlags {
                     store.library.addLinkRule(match: parts[0], spaceID: space.id)
                 }
             case "profiles": await ProfileProbe.run(store, mode: argument)
+            case "controls-check": await ControlsCheck.run(store, output: argument)
             case "history": await HistoryProbe.run(store, argument)
             case "inspector": await InspectorProbe.run(store, mode: argument)
             case "import": await ArcImportDebug.run(folder: ArcImportDebug.folder(argument), store: store)
@@ -132,6 +134,14 @@ extension DebugFlags {
             default: await PrivateDebug.step(parts[0], argument, in: store)
             }
         }
+    }
+
+    /// Scripted probes need a complete Pair without interactive input.
+    @MainActor
+    static func toggleTestPair(_ store: BrowserStore) {
+        if store.isPair { store.closePair(); return }
+        let recent = store.pairCandidates.max { $0.lastActiveAt < $1.lastActiveAt }
+        store.openPair(with: recent?.id ?? store.library.insertTab(url: nil, spaceID: store.activeSpace.id).id)
     }
 }
 #endif

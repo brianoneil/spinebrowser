@@ -1,5 +1,29 @@
 import SwiftUI
 
+extension BrowserStore {
+    var pairAction: String {
+        if isChoosingPair { return "Cancel pairing" }
+        return isPair ? "Separate tabs" : "Pair with another tab…"
+    }
+    var pairSymbol: String { isPair ? "rectangle.split.2x1.fill" : "rectangle.split.2x1" }
+
+    func paneAction(_ action: String) -> String {
+        guard isPair, hasRoomForPair else { return action }
+        return action + (focusedPaneIndex == 0 ? " on the left" : " on the right")
+    }
+
+    var spineAction: String {
+        if !hasRoomForSpine { return isSidebarOverlayOpen ? "Hide sidebar" : "Show sidebar" }
+        if isPair { return spineState == .hidden ? "Show rail" : "Hide rail" }
+        switch spineState {
+        case .sidebar: return "Show vertical tabs"
+        case .spines: return "Show rail"
+        case .rail: return "Hide rail"
+        case .hidden: return "Show sidebar"
+        }
+    }
+}
+
 extension EnvironmentValues {
     /// True on a device with a fold. Everywhere else the middle of the page stands in for it.
     @Entry var hasFold = false
@@ -43,14 +67,14 @@ struct PadToolbar: View {
             : nil
         HStack(spacing: Self.gap) {
             HStack(spacing: Self.gap) {
-            GlassCircle(label: "Spine", symbol: "sidebar.left", help: "Change the Spine’s width (⌃⌘S)") {
+            GlassCircle(label: store.spineAction, symbol: "sidebar.left", help: "\(store.spineAction) (⌃⌘S)") {
                 withAnimation(spring) { store.cycleSpine() }
             }
             HStack(spacing: 0) {
-                BarIcon(label: "Back", symbol: "chevron.left", help: "Back (⌘[)", isEnabled: store.canGoBack) {
+                BarIcon(label: store.paneAction("Back"), symbol: "chevron.left", help: store.paneAction("Back") + " (⌘[)", isEnabled: store.canGoBack) {
                     store.goBack()
                 }
-                BarIcon(label: "Forward", symbol: "chevron.right", help: "Forward (⌘])", isEnabled: runtime.canGoForward) {
+                BarIcon(label: store.paneAction("Forward"), symbol: "chevron.right", help: store.paneAction("Forward") + " (⌘])", isEnabled: runtime.canGoForward) {
                     if let focusedID { store.engine.goForward(focusedID) }
                 }
             }
@@ -79,7 +103,7 @@ struct PadToolbar: View {
             if canRead {
                 GlassCircle(label: isReading ? "Hide Reader" : "Show Reader",
                             symbol: isReading ? "doc.plaintext.fill" : "doc.plaintext",
-                            help: isReading ? "Hide Reader (⇧⌘R)" : "Show Reader (⇧⌘R)",
+                            help: store.paneAction(isReading ? "Hide Reader" : "Show Reader") + " (⇧⌘R)",
                             isOn: isReading) {
                     withAnimation(spring) { store.toggleReader(focusedID) }
                 }
@@ -98,8 +122,8 @@ struct PadToolbar: View {
                 // Without this the Mac draws its own bezel around the link and the button grows.
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: Circle())
-                .pointerHelp("Share this page")
-                .accessibilityLabel("Share")
+                .pointerHelp(store.paneAction("Share this page"))
+                .accessibilityLabel(store.paneAction("Share page"))
             } else {
                 // Nothing to share yet; the button stays put so the bar doesn't shift.
                 Image(systemName: "square.and.arrow.up")
@@ -107,13 +131,13 @@ struct PadToolbar: View {
                     .foregroundStyle(p.textTertiary)
                     .frame(width: Self.height, height: Self.height)
                     .glassEffect(.regular, in: Circle())
-                    .accessibilityLabel("Share")
+                    .accessibilityLabel(store.paneAction("Share page"))
                     .accessibilityAddTraits(.isButton)
                     .accessibilityRemoveTraits(.isImage)
             }
             if showsPair {
-                GlassCircle(label: store.isPair ? "Close the Pair" : "Open a Pair", symbol: "rectangle.split.2x1",
-                            help: store.isPair ? "Close the Pair (⌥⌘P)" : "Open a Pair (⌥⌘P)") {
+                GlassCircle(label: store.pairAction, symbol: store.pairSymbol,
+                            help: "\(store.pairAction) (⌥⌘P)", isOn: store.isPair) {
                     withAnimation(spring) { store.togglePair() }
                 }
             }
