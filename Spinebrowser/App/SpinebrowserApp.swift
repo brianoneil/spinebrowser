@@ -20,6 +20,8 @@ struct SpinebrowserApp: App {
         library.sync.follow { pro.isPro && (library.settings.syncsWithICloud || DebugFlags.forcesSync) }
         #if os(iOS)
         PrivateWindowAppDelegate.library = library
+        #else
+        MacCloseShortcut.install()
         #endif
     }
 

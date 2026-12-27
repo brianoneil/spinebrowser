@@ -115,10 +115,7 @@ struct BrowserCommands: Commands {
         }
 
         #if os(macOS)
-        // The system's File > Close also claims ⌘W and wins over Close Tab, so it goes.
-        // ⌘⇧W closes the window instead.
-        CommandGroup(replacing: .saveItem) {}
-
+        // ⌘W belongs to Close Tab (see MacCloseShortcut), so the window takes ⌘⇧W.
         CommandGroup(after: .newItem) {
             Button("Close Window") { (NSApp.keyWindow ?? NSApp.mainWindow)?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
@@ -194,3 +191,45 @@ struct BrowserCommands: Commands {
         store?.focusedTab?.tier == .pinned ? "Unpin Tab" : "Pin Tab"
     }
 }
+
+#if os(macOS)
+/// Gives ⌘W to Tabs > Close Tab. AppKit adds its own File > Close with the same shortcut, which wins,
+/// and no SwiftUI command group removes it. So the key is taken before the menus see it.
+@MainActor
+enum MacCloseShortcut {
+    static func install() {
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            guard modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "w" else { return event }
+            // A panel such as About has no tabs, so it closes itself.
+            if let panel = NSApp.keyWindow as? NSPanel {
+                panel.performClose(nil)
+                return nil
+            }
+            guard claimMenuItem() != nil, let menu = NSApp.mainMenu else { return event }
+            // The menu's own key handling, so SwiftUI refreshes the command before running it.
+            // Ahead of the page, which would otherwise get the key first.
+            return menu.performKeyEquivalent(with: event) ? nil : event
+        }
+        // SwiftUI rebuilds its menus as state changes, so the shortcut shown there is put back each time.
+        NotificationCenter.default.addObserver(forName: NSApplication.didUpdateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { _ = claimMenuItem() }
+        }
+    }
+
+    /// Moves the ⌘W label from the system's Close to Close Tab, and returns Close Tab.
+    private static func claimMenuItem() -> NSMenuItem? {
+        let items = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] } ?? []
+        guard let closeTab = items.first(where: { $0.title == "Close Tab" }) else { return nil }
+        for item in items where item.action == #selector(NSWindow.performClose(_:)) && !item.isHidden {
+            item.keyEquivalent = ""
+            item.isHidden = true
+        }
+        if closeTab.keyEquivalent != "w" {
+            closeTab.keyEquivalent = "w"
+            closeTab.keyEquivalentModifierMask = .command
+        }
+        return closeTab
+    }
+}
+#endif
